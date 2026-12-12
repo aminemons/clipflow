@@ -1,3 +1,4 @@
+import {text} from "./guideLanguage";
 import { browserWorkspace, cloudWorkspace, desktopRelease } from "./browser/mode";
 import type {} from "./studio/assistant";
 import {
@@ -64,17 +65,17 @@ export default function WorkspaceNav({
       </button>
       <button className="nav-new" onClick={onNew} title="New project">
         <Plus size={18} />
-        <span>New project</span>
+        <span>{text("New project","Nouveau projet")}</span>
       </button>
       <nav>
         {(
           [
-            ...(browserWorkspace ? [{ id: "guide", label: "Make a clip", icon: Scissors }] as const : []),
-            { id: "projects", label: "Projects", icon: FolderOpen },
-            { id: "editor", label: "Editor", icon: Clapperboard },
+            ...(browserWorkspace ? [{ id: "guide", label: text("Make a clip","Dérushage"), icon: Scissors }] as const : []),
+            { id: "projects", label: text("Projects","Projets"), icon: FolderOpen },
+            { id: "editor", label: text("Editor","Montage"), icon: Clapperboard },
             { id: "exports", label: "Exports", icon: Download },
-            { id: "publish", label: "Publish", icon: Send },
-            { id: "settings", label: "Settings", icon: Settings2 },
+            { id: "publish", label: text("Publish","Publier"), icon: Send },
+            { id: "settings", label: text("Settings","Réglages"), icon: Settings2 },
           ] as const
         ).map(({ id, label, icon: Icon }) => (
           <button
@@ -95,7 +96,7 @@ export default function WorkspaceNav({
       </nav>
       {hasProject && (
         <div className="nav-current">
-          <span>Open project</span>
+          <span>{text("Open project","Projet ouvert")}</span>
           <button onClick={() => onNavigate("editor")} title={projectTitle}>
             {projectTitle}
           </button>
@@ -111,25 +112,25 @@ export default function WorkspaceNav({
             }}
           >
             <Download size={18} />
-            <span>Download desktop</span>
+            <span>{text("Download desktop","Appli Windows")}</span>
           </button>
         )}
         {browserWorkspace && !window.clipflowDesktop && <button onClick={() => window.open(cloudWorkspace, "_blank", "noopener,noreferrer")} title="Full cloud workspace">
           <Cloud size={18} />
-          <span>Cloud workspace</span>
+          <span>{text("Cloud workspace","Espace cloud")}</span>
         </button>}
         <button onClick={onTour} title="Take a guided tour">
           <HelpCircle size={18} />
-          <span>Take a tour</span>
+          <span>{text("Take a tour","Visite (EN)")}</span>
         </button>
         <button
           onClick={onCompact}
           title={compact ? "Expand navigation" : "Collapse navigation"}
         >
           {compact ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
-          <span>Collapse sidebar</span>
+          <span>{text("Collapse sidebar","Réduire")}</span>
         </button>
-        <p>{hosted ? "Saved in this private workspace" : "Saved on this computer"}</p>
+        <p>{hosted ? "Saved in this private workspace" : text("Saved on this computer","Sur cet appareil")}</p>
       </div>
     </aside>
   );

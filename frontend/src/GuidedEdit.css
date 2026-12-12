@@ -508,3 +508,31 @@
     padding: 12px;
   }
 }
+
+.guide-actions, .guided-panel .guide-local, .review-sheet {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.guided-panel .guide-local {
+  font-size: 12px;
+  margin: 15px 0 0;
+}
+.review-sheet {
+  color: var(--accent);
+  background: #f0f4ff;
+  padding: 10px 13px;
+  font-size: 14px;
+  border: 1px solid #dce3ff;
+  border-radius: 8px;
+  font-weight: 600;
+  margin-bottom: 10px;
+}
+.review-sheet:hover { background: #e4ebff; }
+@media (min-width: 960px) {
+  .guided-edit.workspace-page {padding-top: 23px;}
+  .guided-edit .guided-heading {min-height: 0; margin-bottom: 16px;}
+  .guided-edit .guided-viewer {position: sticky; top: 20px;}
+  .guided-edit .guided-panel-body {padding: 20px;}
+  .guided-edit .guided-choices label {padding-block: 10px;}
+}
