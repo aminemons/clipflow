@@ -5,8 +5,8 @@ import type { Project } from "./editorTypes";
 import { text } from "./guideLanguage";
 import "./DirectorsCut.css";
 
-const release = "https://github.com/aminemons/clipflow/releases/download/before-the-board";
-const finishedVideo = `${release}/before-the-board.mp4`;
+const release = "https://github.com/aminemons/clipflow/releases/download/before-the-board-local";
+const finishedVideo = `${release}/before-the-board-local.mp4`;
 const chapters = [
   { at: 0, label: text("Start with the idea", "Poser l’idée"), note: text("A slow push toward the chip gives the opening line a subject.", "Un léger rapprochement vers la puce accompagne l’accroche.") },
   { at: 5, label: text("Show the mechanism", "Montrer le mécanisme"), note: text("A waveform marks the reset and the first change on a clock edge.", "La chronologie montre le reset et le premier changement au front d’horloge.") },
@@ -17,11 +17,13 @@ type Props = {
   project: Project | null;
   busy: boolean;
   onImport: () => void;
+  onOpenFilm: (file: File) => void;
   onCreate: (plan: EditPlan) => Promise<void>;
 };
 
-export default function DirectorsCut({ project, busy, onImport, onCreate }: Props) {
+export default function DirectorsCut({ project, busy, onImport, onOpenFilm, onCreate }: Props) {
   const player = useRef<HTMLVideoElement>(null);
+  const projectFile = useRef<HTMLInputElement>(null);
   const pendingSeek = useRef<number | null>(null);
   const [mediaFailed, setMediaFailed] = useState(false);
   const [copyState, setCopyState] = useState("");
@@ -96,6 +98,23 @@ export default function DirectorsCut({ project, busy, onImport, onCreate }: Prop
         </figure>
       </section>
 
+      <section className="cut-local-project" aria-labelledby="cut-project-title">
+        <div>
+          <h2 id="cut-project-title">{text("Recreate this film", "Recréer ce film")}</h2>
+          <p>{text("The project includes the source footage, soundtrack, captions and three editable sections. Open it and choose Render preview or Export. The film above was exported using this project.", "Le projet contient la vidéo source, la bande-son, les sous-titres et trois sections modifiables. Ouvrez-le puis choisissez Aperçu ou Export. Le film ci-dessus a été exporté à partir de ce projet.")}</p>
+        </div>
+        <div className="cut-file-actions">
+          <a href={`${release}/before-the-board.clipflow`}><ArrowDownToLine size={16} /> {text("Download the film project", "Télécharger le projet du film")}</a>
+          <button type="button" className="primary-action" disabled={busy} onClick={() => projectFile.current?.click()}>{text("Open downloaded project", "Ouvrir le projet téléchargé")}</button>
+          <input ref={projectFile} type="file" hidden accept=".clipflow" aria-label={text("Choose a Clipflow project file", "Choisir un fichier projet Clipflow")}
+            onChange={event => {
+              const file = event.target.files?.[0];
+              event.target.value = "";
+              if (file) onOpenFilm(file);
+            }} />
+        </div>
+      </section>
+
       <section className="cut-decisions" aria-labelledby="cut-decisions-title">
         <h2 id="cut-decisions-title">{text("Three choices that shape the cut", "Trois choix de montage")}</h2>
         <ul>{chapters.map(chapter => <li key={chapter.at}>
@@ -104,7 +123,7 @@ export default function DirectorsCut({ project, busy, onImport, onCreate }: Prop
           </button>
           <h3>{chapter.label}</h3><p>{chapter.note}</p>
         </li>)}</ul>
-        <p className="cut-note">{text("ChatGPT helped write the brief and shot plan. Two Higgsfield stills were animated and finished locally with motion graphics, captions and a sound mix. The practice files let you recreate the timing in Clipflow.", "ChatGPT a aidé à écrire le brief et le découpage. Deux images Higgsfield ont été animées et finalisées localement avec habillage, sous-titres et mixage. Les fichiers d’exercice permettent de reproduire le rythme dans Clipflow.")}</p>
+        <p className="cut-note">{text("ChatGPT helped write the brief and shot plan. Two Higgsfield stills were animated into source shots. Clipflow assembled the cut and rendered the titles, captions and sound fades on device.", "ChatGPT a aidé à écrire le brief et le découpage. Deux images Higgsfield ont servi à créer les plans animés. Clipflow a assemblé le montage et calculé les titres, sous-titres et fondus sonores sur l’appareil.")}</p>
       </section>
 
       <section className="cut-workflow" aria-labelledby="edit-workflow">

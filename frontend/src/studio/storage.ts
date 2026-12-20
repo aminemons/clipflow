@@ -75,16 +75,21 @@ function validateProject(p: Project) {
     && number(p.cut.focus, 0, 100) && number(p.cut.zoom, 100, 180) && number(p.cut.volume, 0, 150);
 }
 
-export async function openProjectFile(file: Blob) {
+export async function readProjectBundle(file: Blob) {
   const headerSize = magic.length + 9;
   const header = await file.slice(0, headerSize).text();
   if (!header.startsWith(magic) || !/^\d{8}\n$/.test(header.slice(magic.length))) throw new Error("Choose a .clipflow backup made by this editor.");
   const metadataSize = Number(header.slice(magic.length));
   if (metadataSize <= 0 || metadataSize > maxMetadata || headerSize + metadataSize >= file.size) throw new Error("This project backup is incomplete.");
-  const project = JSON.parse(await file.slice(headerSize, headerSize + metadataSize).text()) as Project;
+  const metadata: unknown = JSON.parse(await file.slice(headerSize, headerSize + metadataSize).text());
+  return { metadata, media: file.slice(headerSize + metadataSize) };
+}
+
+export async function openProjectFile(file: Blob) {
+  const { metadata, media } = await readProjectBundle(file);
+  const project = metadata as Project;
   if (!validateProject(project)) throw new Error("The project settings in this backup are unsupported.");
-  const media = file.slice(headerSize + metadataSize, file.size, project.sourceType);
-  return { project: { ...project, id: makeId(), updated: Date.now() }, media };
+  return { project: { ...project, id: makeId(), updated: Date.now() }, media: media.slice(0, media.size, project.sourceType) };
 }
 
 export function download(blob: Blob, name: string) {

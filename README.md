@@ -8,9 +8,11 @@ Clipflow was built for a full-stack developer assessment. The core workflow uses
 
 [Open Clipflow](https://clipflow-aminemons.vercel.app). Make a clip opens without an account and guides you through adding footage, picking a moment, styling the clip, watching the rendered result, and downloading it. Footage and edits are saved by that browser on the current device. Open Advanced editor on any project when you want the timeline and full controls. Use a recent Chromium browser for local video rendering.
 
-Open [Film & workflow](https://clipflow-aminemons.vercel.app/browser.html?lang=en#/directors-cut) to watch *Before the board* and try its edit plan with the practice footage and subtitles. You can use the same workflow with your own footage. Copy the prompt into your ChatGPT or Claude account, then paste the returned JSON into Clipflow to create a local, editable draft with the selected source ranges, aspect ratio, and opening title. You can review, reframe, caption, render, and export that draft in the existing editor.
+Open [Film & workflow](https://clipflow-aminemons.vercel.app/browser.html?lang=en#/directors-cut) and download the *Before the board* project. Open the `.clipflow` file from that page or drop it into **Make a clip**. It contains footage, audio, subtitles, and three editable sections. Select **Render preview** or **Export current**. The film on the page is a Clipflow export from the same project.
 
-The finished film and its practice files stream or download from [GitHub Releases](https://github.com/aminemons/clipflow/releases/tag/before-the-board). The demo used ChatGPT for the brief, Higgsfield for two stills, and a local video edit for camera motion, typography, captions, and sound. A ChatGPT subscription can be used in the chat workflow. Developer API billing and Higgsfield access depend on the respective accounts.
+Use **Film finish** under **Graphics** in the advanced editor or in the guided styling step to edit kept sections, place titles, apply caption styling, and smooth audible joins. For your own footage, import SRT/VTT or add a transcript in the editor. You can build sections manually or paste an edit plan from your own ChatGPT or Claude account. The editor renders the result on your device. The demo uses two Higgsfield stills in the supplied source footage.
+
+The [film and project files](https://github.com/aminemons/clipflow/releases/tag/before-the-board-local) are GitHub release assets. Download the project before going offline. An installed or previously loaded browser workspace can open the file and render it offline in a recent Chromium browser.
 
 - The browser workspace handles local file import, automatic cuts, timeline trimming, caption editing, camera and sound settings, motion graphics, rendered previews, batch downloads, and Adobe handoff.
 - Set an OpenAI developer key under **Settings → Processing & providers** for transcript-based GPT suggestions and timed transcription. The key is held for the current session.
@@ -19,7 +21,7 @@ The finished film and its practice files stream or download from [GitHub Release
 
 The browser export uses WebCodecs. It writes H.264/AAC MP4 when supported by the browser and VP9/Opus WebM otherwise. It can be installed from the browser and reopened offline after saving the editor assets.
 
-Open `/browser.html` in the Vite development server to test the browser workspace, or `/index.html` with the local API worker for the full version.
+To run the film editor from source, run `npm ci` and `npm run dev` from `frontend`, then open `http://localhost:5173/browser.html`. To verify the production build offline, run `npm run build` and `npm run preview`, open `/browser.html` from the preview server, and let the application finish caching once. On Windows, start the packaged film workspace with **Start Film Editor.cmd**.
 
 The sample uses [Fog covering mountain time lapse](https://commons.wikimedia.org/wiki/File:Fog_covering_mountain_time_lapse.webm) by Athulvis under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). The resized, color-adjusted edit with added demo narration is distributed under the same license. Mediabunny is distributed under the [MPL 2.0](https://github.com/Vanilagy/mediabunny/blob/main/LICENSE).
 

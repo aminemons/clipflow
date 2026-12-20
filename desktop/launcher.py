@@ -25,6 +25,7 @@ from backend.speech_assets import BUNDLED_MODEL_FILES, BUNDLED_MODEL_NAME
 
 
 APP_NAME = "Clipflow"
+FILM_PORT = 47967
 LOGGER = logging.getLogger("clipflow.desktop")
 LOG_PATH: Path | None = None
 
@@ -267,13 +268,13 @@ def _run_server(port: int, holder: dict[str, object]):
 
 
 def run(
-    *, headless: bool = False, serve: bool = False, port: int | None = None
+    *, headless: bool = False, serve: bool = False, port: int | None = None, film: bool = False
 ) -> int:
     data_dir, _settings_file = _configure_environment()
     _configure_logging(data_dir.parent)
     _assert_frozen_speech_assets()
     LOGGER.info("Starting Clipflow desktop (frozen=%s)", getattr(sys, "frozen", False))
-    chosen_port = port or _pick_port()
+    chosen_port = port or (FILM_PORT if film else _pick_port())
     server_holder: dict[str, object] = {}
     server_thread = threading.Thread(
         target=_run_server,
@@ -283,6 +284,7 @@ def run(
     )
     server_thread.start()
     url = f"http://127.0.0.1:{chosen_port}"
+    editor_url = url + "/browser.html" if film else url
     try:
         health = _wait_for_health(url, server_holder=server_holder)
         LOGGER.info("Clipflow API ready at %s (%s)", url, health.get("status", "ok"))
@@ -291,6 +293,10 @@ def run(
             server_thread.join()
             raise RuntimeError("API stopped unexpectedly")
         if headless:
+            if film:
+                with urllib.request.urlopen(editor_url, timeout=5) as response:
+                    if b'content="browser"' not in response.read():
+                        raise RuntimeError("The bundled film editor was not found")
             print("Clipflow desktop self-test: API ready")
             print(f"Clipflow desktop self-test: {health.get('status', 'ok')}")
             return 0
@@ -301,7 +307,7 @@ def run(
             # Source checkouts can still be used without the optional native
             # window dependency. Packaged builds include pywebview, but native
             # WebView2/.NET initialization can still fail at runtime.
-            return _browser_fallback(url, server_thread, exc)
+            return _browser_fallback(editor_url, server_thread, exc)
 
         def stop_server(*_args):
             server = server_holder.get("server")
@@ -311,7 +317,7 @@ def run(
         try:
             window = webview.create_window(
                 "Clipflow",
-                url,
+                editor_url,
                 width=1440,
                 height=940,
                 min_size=(960, 640),
@@ -319,11 +325,14 @@ def run(
                 confirm_close=True,
             )
             window.events.closed += stop_server
-            webview.start(gui="edgechromium", debug=False)
+            webview.start(
+                gui="edgechromium", debug=False, private_mode=not film,
+                storage_path=str(data_dir.parent / "film-browser") if film else None,
+            )
             LOGGER.info("Embedded Clipflow window closed normally")
             return 0
         except Exception as exc:
-            return _browser_fallback(url, server_thread, exc)
+            return _browser_fallback(editor_url, server_thread, exc)
     finally:
         # A daemon thread exits with the desktop process. Waiting briefly lets
         # in-flight writes finish while avoiding a shutdown hang on bad media.
@@ -338,7 +347,8 @@ def main(argv: list[str] | None = None) -> int:
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--headless", "--self-test", action="store_true", help="start the local API, verify health, then exit")
     mode.add_argument("--serve", action="store_true", help="run the local API without opening the desktop window")
-    parser.add_argument("--port", type=int, help="development port (default: random loopback port)")
+    parser.add_argument("--port", type=int, help="override the local editor port")
+    parser.add_argument("--film", action="store_true", help="open the film editor with a persistent local workspace")
     parser.add_argument("--import-ticket", metavar="URL", help="import a YouTube video from a browser handoff")
     args = parser.parse_args(argv)
     if args.import_ticket:
@@ -348,7 +358,7 @@ def main(argv: list[str] | None = None) -> int:
         return _run_import_ticket(args.import_ticket)
     try:
         _register_protocol()
-        return run(headless=args.headless, serve=args.serve, port=args.port)
+        return run(headless=args.headless, serve=args.serve, port=args.port, film=args.film)
     except KeyboardInterrupt:
         return 0
     except Exception as exc:

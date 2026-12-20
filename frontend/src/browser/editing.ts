@@ -1,9 +1,9 @@
 import type { EditBrief } from "../AutoEdit";
 import type { ClipSetupSettings } from "../ClipSetup";
 import type { Clip, Project } from "../editorTypes";
-import { clipSourceRanges } from "../clipTiming";
+import { clipSourceRanges, sourceToCut } from "../clipTiming";
 import { aiMoments, requester } from "../studio/assistant";
-import { clipCues, localCandidates, makeId, newProject, round, tightenPauses, type Project as RenderProject } from "../studio/model";
+import { clipCues, localCandidates, makeId, newProject, round, tightenPauses, type Graphic, type Project as RenderProject } from "../studio/model";
 import type { SubtitleSegment } from "../subtitleImport";
 
 export function clipDraft(source: Project, patch: Partial<Clip> = {}): Clip {
@@ -25,7 +25,14 @@ function renderSource(project: Project): RenderProject {
 export function renderProject(project: Project, clip: Clip): RenderProject {
   const base = renderSource(project);
   const spans = clipSourceRanges(clip).map(range => ({ ...range, id: makeId() }));
-  const graphics = clip.motion_graphic && (clip.motion_graphic.text || clip.motion_graphic.preset === "flash" || clip.motion_graphic.preset === "zoom") ? [{ id: makeId(), style: clip.motion_graphic.preset, text: clip.motion_graphic.text, start: 0, duration: 3 }] : [];
+  const speed = clip.playback_speed || 1;
+  const filmFinish = Boolean(clip.film_finish);
+  const graphics: Graphic[] = filmFinish ? (clip.film_finish?.titles ?? []).flatMap(title => {
+    const start = sourceToCut(clip, title.start) / speed;
+    const end = sourceToCut(clip, title.end) / speed;
+    return title.text && end > start ? [{ id: makeId(), style: "film-title", text: title.text, position: title.position, start, duration: end - start }] : [];
+  }) : clip.motion_graphic && (clip.motion_graphic.text || clip.motion_graphic.preset === "flash" || clip.motion_graphic.preset === "zoom")
+    ? [{ id: makeId(), style: clip.motion_graphic.preset, text: clip.motion_graphic.text, start: 0, duration: 3 }] : [];
   const focus = clip.subject === "left" ? 0.22 : clip.subject === "right" ? 0.78 : clip.focus_x;
   return {
     ...base, transcript: clip.caption_text?.trim() ? [{ start: clip.start, end: clip.end, text: clip.caption_text }] : clip.transcript ?? base.transcript,
@@ -37,7 +44,7 @@ export function renderProject(project: Project, clip: Clip): RenderProject {
       accent: clip.caption_color, ratio: clip.aspect_ratio,
       frame: clip.framing === "fit" ? "fit" : clip.framing === "blur" ? "blur" : "fill",
       focus: focus * 100, zoom: (clip.camera_zoom ?? 1) * 100,
-      speed: clip.playback_speed || 1, volume: (clip.audio_volume ?? 1) * 100,
+      speed, volume: (clip.audio_volume ?? 1) * 100, filmFinish,
       fade: !!clip.audio_fade, fadeSeconds: clip.audio_fade, denoise: clip.audio_denoise,
       keyframes: clip.camera_keyframes?.slice().sort((a, b) => a.time - b.time),
     },

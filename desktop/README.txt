@@ -19,6 +19,13 @@ stores it under your local application data.
 The desktop process only listens on 127.0.0.1 and chooses a random port.
 WebView2 (the Edge runtime) is required by pywebview on Windows 10/11.
 
+Open Start Film Editor.cmd to use the on-device film workflow. Its local
+workspace stays on port 47967 so projects can reopen across launches.
+From Film & workflow, open the downloaded Before the board .clipflow project,
+then select Render preview or Export current. The project file includes the
+footage and subtitles. For your own footage, apply Film finish in the editor to
+set kept sections and section titles before exporting.
+
 When started, the packaged Windows app registers the clipflow:// import link for
 the current Windows user. A YouTube import opened from Clipflow's website runs
 on this computer's internet connection, saves a temporary MP4 (up to 500 MB),

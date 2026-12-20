@@ -132,6 +132,7 @@ try {
     $licenseText | Set-Content -LiteralPath (Join-Path $FfmpegDir "FFmpeg-LICENSE.txt") -Encoding UTF8
   }
   Copy-Item (Join-Path $PSScriptRoot "README.txt") (Join-Path $Out "Clipflow")
+  Copy-Item -LiteralPath (Join-Path $PSScriptRoot "Start Film Editor.cmd") -Destination (Join-Path $Out "Clipflow")
   $VerifyArgs = @((Join-Path $Out "Clipflow"))
   if ($WithoutFfmpeg) { $VerifyArgs += "--without-ffmpeg" }
   & $Python -m desktop.verify_bundle @VerifyArgs

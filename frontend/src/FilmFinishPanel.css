@@ -1,0 +1,12 @@
+.film-finish { border: 1px solid var(--line); border-radius: 8px; padding: 12px; margin: 12px 0; }
+.film-finish summary { cursor: pointer; font-weight: 680; }
+.film-finish > p { font-size: 13px; line-height: 1.45; margin: 8px 0 12px; }
+.film-finish-row { min-width: 0; margin: 0 0 12px; padding: 8px; border: 1px solid var(--line); display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: end; }
+.film-finish-row legend { color: var(--muted); font-size: 12px; }
+.film-finish .film-finish-row label { display: grid; min-width: 0; gap: 4px; font-size: 12px; }
+.film-finish-row .film-title-input { grid-column: 1 / -1; }
+.film-finish-row input, .film-finish-row select, .film-finish-row textarea { width: 100%; min-width: 0; background: var(--surface, white); color: var(--text, #202233); border: 1px solid var(--line); border-radius: 5px; padding: 5px 7px; font: inherit; }
+.film-finish-row textarea { resize: vertical; }
+.film-finish-row button { justify-self: end; padding: 5px 8px; }
+.film-finish-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.film-finish .film-finish-error { color: #9c2038; }

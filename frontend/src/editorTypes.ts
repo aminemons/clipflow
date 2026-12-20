@@ -1,5 +1,6 @@
 import type { TranscriptSegment } from "./TranscriptPanel";
 import type { MotionGraphic } from "./editRecipes";
+import type { FilmTitle } from "./editPlan";
 
 export type Clip = {
   id: string;
@@ -34,6 +35,7 @@ export type Clip = {
   caption_y?: number;
   caption_enabled?: boolean;
   motion_graphic?: MotionGraphic | null;
+  film_finish?: { titles: FilmTitle[] } | null;
   playback_speed?: number;
   audio_volume?: number;
   audio_denoise?: boolean;

@@ -123,6 +123,10 @@ export default function WorkspaceNav({
           <Cloud size={18} />
           <span>{text("Cloud workspace","Espace cloud")}</span>
         </button>}
+        {!browserWorkspace && !hosted && <button onClick={() => window.open("/browser.html", "_blank", "noopener,noreferrer")} title="Open the local film editor">
+          <Film size={18} />
+          <span>Local film editor</span>
+        </button>}
         <button onClick={onTour} title="Take a guided tour">
           <HelpCircle size={18} />
           <span>{text("Take a tour","Visite (EN)")}</span>

@@ -6,6 +6,7 @@ import {
 import type { EditBrief } from "./AutoEdit";
 import type { Clip, Job, Project } from "./editorTypes";
 import { sourceToCut } from "./clipTiming";
+import FilmFinishPanel from "./FilmFinishPanel";
 import { motionGraphics, type MotionGraphic } from "./editRecipes";
 import "./GuidedEdit.css";
 
@@ -189,7 +190,7 @@ export default function GuidedEdit(props: Props) {
               onDragLeave={() => setDragging(false)}
               onDrop={event => { event.preventDefault(); event.stopPropagation(); setDragging(false); const file = event.dataTransfer.files[0]; if (file && !busy) props.onUpload(file); }}
               onClick={() => upload.current?.click()}>
-              <span><Upload size={25} /></span><strong>{text("Choose a video", "Choisir une vidéo")}</strong><small>{text("Drop a file here or click to browse \u00b7 MP4, MOV, WebM", "Glisser un fichier ici · MP4, MOV, WebM")}</small>
+              <span><Upload size={25} /></span><strong>{text("Choose a video", "Choisir une vidéo")}</strong><small>{text("MP4, MOV, WebM or a .clipflow film project", "MP4, MOV, WebM ou un projet de film .clipflow")}</small>
             </button>
             <div className="guided-inline">
               <button className="secondary-action" disabled={busy} onClick={props.onDemo}><Film size={16} /> {text("Try a sample", "Tester sur un exemple")}</button>
@@ -268,17 +269,19 @@ export default function GuidedEdit(props: Props) {
               <input type="checkbox" checked={hasCaptions && clip.caption_enabled !== false} disabled={busy || !hasCaptions}
                 onChange={event => props.onChange(clip.id, { caption_enabled: event.target.checked })} /> {text("Show subtitles", "Afficher les sous-titres")}
             </label>
-            {hasCaptions ? <label className="guided-field">{text("Subtitle style", "Style des sous-titres")}
+            {hasCaptions && !clip.film_finish ? <label className="guided-field">{text("Subtitle style", "Style des sous-titres")}
               <select value={clip.caption_style} disabled={busy || clip.caption_enabled === false}
                 onChange={event => props.onChange(clip.id, { caption_style: event.target.value as Clip["caption_style"] })}>
                 <option value="clean">{text("Clean", "Sobre")}</option><option value="bold">{text("Bold", "Gras")}</option><option value="minimal">{text("Minimal", "Minimal")}</option>
               </select>
-            </label> : <div className="guided-inline">
+            </label> : !hasCaptions && <div className="guided-inline">
               <button className="secondary-action" disabled={busy} onClick={() => subtitles.current?.click()}><Captions size={16} /> {text("Import SRT or VTT", "Importer un SRT ou VTT")}</button>
               {props.canTranscribe ? <button className="secondary-action" disabled={busy} onClick={props.onTranscribe}>{text("Create subtitles", "Générer les sous-titres")}</button>
                 : <button className="text-action" onClick={props.onSettings}>{text("Set up automatic subtitles", "Configurer les sous-titres automatiques")}</button>}
             </div>}
-            <details className="guided-details">
+            {project && <FilmFinishPanel key={JSON.stringify([clip.id, clip.start, clip.end, clip.pause_cuts, clip.film_finish])}
+              clip={clip} duration={project.duration} disabled={busy} onApply={patch => props.onChange(clip.id, patch)} />}
+            {!clip.film_finish && <details className="guided-details">
               <summary>{text("Add a title or animation", "Ajouter un titre ou une animation")}</summary>
               <label className="guided-field">{text("What should appear on screen?", "Effet")}
                 <select value={clip.motion_graphic?.preset || ""} disabled={busy} onChange={event => {
@@ -294,7 +297,7 @@ export default function GuidedEdit(props: Props) {
                 <input value={clip.motion_graphic.text} maxLength={72} disabled={busy} placeholder={text("Title","Votre titre")}
                   onChange={event => changeGraphic(clip.motion_graphic!.preset, event.target.value)} />
               </label>}
-            </details>
+            </details>}
           </>}
 
           {step === 3 && clip && <>
@@ -369,7 +372,7 @@ export default function GuidedEdit(props: Props) {
         </div>
       </section>
     </div>
-    <input type="file" ref={upload} accept="video/*,.mp4,.mov,.webm,.mkv" aria-label="Choose source video" hidden onChange={event => {
+    <input type="file" ref={upload} accept="video/*,.mp4,.mov,.webm,.mkv,.clipflow" aria-label="Choose source video" hidden onChange={event => {
       const file = event.currentTarget.files?.[0]; event.currentTarget.value = ""; if (file) props.onUpload(file);
     }} />
     <input type="file" ref={subtitles} accept=".srt,.vtt" aria-label="Choose subtitles file" hidden onChange={event => {
