@@ -1,4 +1,4 @@
-const version = "clipflow-studio-v7";
+const version = "clipflow-studio-v8";
 const shell = ["/browser.html", "/studio.webmanifest", "/studio/icon.svg", "/studio/icon-192.png", "/studio/icon-512.png", "/studio/sample.webp", "/studio/sample.mp4", "/case-study/before-the-board.webp", "/fonts/Outfit.ttf", "/fonts/Anton.ttf", "/fonts/NotoSansArabic.ttf", "/fonts/InstrumentSerif-Regular.ttf"];
 self.addEventListener("install", event => {
   event.waitUntil((async () => {
@@ -11,7 +11,15 @@ self.addEventListener("install", event => {
     const manifest = await fetch("/clipflow-assets.json", { cache: "reload" });
     if (!manifest.ok) throw new Error("Studio assets are unavailable.");
     const generated = await manifest.json();
-    await cache.addAll([...new Set([...shell.slice(1), ...assets, ...generated])]);
+    const required = new Set([...shell.slice(1), ...assets]);
+    await cache.addAll([...required]);
+    await Promise.all(generated.filter(path => !required.has(path)).map(async path => {
+      const extra = await fetch(path, { cache: "reload" });
+      // Some hosts omit unused entry chunks from the deployed output.
+      if (extra.status === 404) return;
+      if (!extra.ok) throw new Error(`Studio asset is unavailable: ${path}`);
+      await cache.put(path, extra);
+    }));
     await self.skipWaiting();
   })());
 });
