@@ -1,6 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { clipCues, clipPosition, localCandidates, tightenPauses, trimSpan } from "../src/studio/model.ts";
+import { clipSourceRanges, cutToSource, sourceToCut } from "../src/clipTiming.ts";
+
+test("rendered playback skips omitted source ranges in both directions", () => {
+  const clip = { start: 0, end: 25, pause_cuts: [{ start: 5, end: 8 }, { start: 15, end: 19 }] };
+  assert.deepEqual(clipSourceRanges(clip), [{ start: 0, end: 5 }, { start: 8, end: 15 }, { start: 19, end: 25 }]);
+  assert.equal(sourceToCut(clip, 17), 12);
+  assert.equal(sourceToCut(clip, 25), 18);
+  assert.equal(cutToSource(clip, 12), 19);
+  assert.equal(cutToSource(clip, 16), 23);
+  assert.equal(cutToSource(clip, 19), 25);
+});
 
 test("caption timing follows reordered and trimmed source ranges", () => {
   const project = {

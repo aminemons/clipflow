@@ -1,8 +1,9 @@
 import type { EditBrief } from "../AutoEdit";
 import type { ClipSetupSettings } from "../ClipSetup";
 import type { Clip, Project } from "../editorTypes";
+import { clipSourceRanges } from "../clipTiming";
 import { aiMoments, requester } from "../studio/assistant";
-import { clipCues, localCandidates, makeId, newProject, round, tightenPauses, type Project as RenderProject, type Span } from "../studio/model";
+import { clipCues, localCandidates, makeId, newProject, round, tightenPauses, type Project as RenderProject } from "../studio/model";
 import type { SubtitleSegment } from "../subtitleImport";
 
 export function clipDraft(source: Project, patch: Partial<Clip> = {}): Clip {
@@ -16,18 +17,6 @@ export function clipDraft(source: Project, patch: Partial<Clip> = {}): Clip {
   };
 }
 
-function keptSpans(clip: Clip): Span[] {
-  let position = clip.start;
-  const spans: Span[] = [];
-  for (const gap of [...(clip.pause_cuts ?? [])].sort((a, b) => a.start - b.start)) {
-    if (gap.start <= position || gap.end >= clip.end || gap.end <= gap.start) continue;
-    spans.push({ id: makeId(), start: position, end: gap.start });
-    position = gap.end;
-  }
-  spans.push({ id: makeId(), start: position, end: clip.end });
-  return spans;
-}
-
 function renderSource(project: Project): RenderProject {
   const render = newProject(new File([], project.title), project);
   return { ...render, title: project.title, transcript: project.transcript ?? [] };
@@ -35,7 +24,7 @@ function renderSource(project: Project): RenderProject {
 
 export function renderProject(project: Project, clip: Clip): RenderProject {
   const base = renderSource(project);
-  const spans = keptSpans(clip);
+  const spans = clipSourceRanges(clip).map(range => ({ ...range, id: makeId() }));
   const graphics = clip.motion_graphic && (clip.motion_graphic.text || clip.motion_graphic.preset === "flash" || clip.motion_graphic.preset === "zoom") ? [{ id: makeId(), style: clip.motion_graphic.preset, text: clip.motion_graphic.text, start: 0, duration: 3 }] : [];
   const focus = clip.subject === "left" ? 0.22 : clip.subject === "right" ? 0.78 : clip.focus_x;
   return {

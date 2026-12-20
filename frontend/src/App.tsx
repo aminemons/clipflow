@@ -47,6 +47,9 @@ import ExportsPage from "./ExportsPage";
 import SettingsPage from "./SettingsPage";
 import GuidedTour, { type TourPage } from "./GuidedTour";
 import GuidedEdit from "./GuidedEdit";
+import DirectorsCut from "./DirectorsCut";
+import { clipFromEditPlan, type EditPlan } from "./editPlan";
+import { sourceToCut } from "./clipTiming";
 import CaptionPresets from "./CaptionPresets";
 import { insertPrompts, motionGraphics, type MotionGraphic } from "./editRecipes";
 import ClipLibrary from "./ClipLibrary";
@@ -103,12 +106,13 @@ const historyKey = (projectId: string) => `clipflow-edit-history-${projectId}`;
 const clipFingerprint = (items: Clip[]) =>
   items.map((clip) => `${clip.id}:${clip.revision || 0}`).join("|");
 
-type WorkspacePage = TourPage | "guide";
+type WorkspacePage = TourPage | "guide" | "directors-cut";
 const projectPages: WorkspacePage[] = ["editor", "guide"];
 
 function routePage(): WorkspacePage {
   const value = window.location.hash.split("/")[1];
   if (browserWorkspace && (!value || value === "guide")) return "guide";
+  if (browserWorkspace && value === "directors-cut") return value;
   return ["projects", "editor", "exports", "publish", "settings"].includes(
     value,
   )
@@ -1037,12 +1041,7 @@ export default function App() {
     }
     if (proofUrl && selected && videoRef.current) {
       const speed = Math.max(0.5, selected.playback_speed ?? 1);
-      const proofDuration = Math.max(0, selected.end - selected.start) / speed;
-      videoRef.current.currentTime = clamp(
-        (t - selected.start) / speed,
-        0,
-        proofDuration,
-      );
+      videoRef.current.currentTime = sourceToCut(selected, t) / speed;
       return;
     }
     if (videoRef.current) videoRef.current.currentTime = t;
@@ -1440,6 +1439,20 @@ export default function App() {
     }
   }
 
+  async function createFromEditPlan(plan: EditPlan) {
+    if (!browserWorkspace || !project || isBusy) return;
+    if (!(await flushQueuedSaves(true))) throw new Error("Save your open edits before creating a new draft.");
+    const draft = await api<Clip>(`/projects/${project.id}/clips`, {
+      method: "POST",
+      body: JSON.stringify({ ...DEFAULT_CLIP, ...clipFromEditPlan(plan), framing: "manual", selected: true }),
+    });
+    setClips(current => [...current, draft]);
+    setAutoEditOpen(false);
+    setInspector("clipping");
+    await workOnClip(draft);
+    await navigatePage("editor");
+  }
+
   async function openAdvanced(clip?: Clip) {
     if (!(await flushQueuedSaves(true))) return;
     setAutoEditOpen(false);
@@ -1479,6 +1492,8 @@ export default function App() {
         }
       />
       <div className="workspace-route">
+        {page === "directors-cut" && <DirectorsCut project={project} busy={isBusy || importSubmitting}
+          onImport={startNew} onCreate={createFromEditPlan} />}
         {guided && <GuidedEdit
           key={`${project?.id ?? "new"}:${guideReset}`}
           project={project}
@@ -1491,6 +1506,7 @@ export default function App() {
           onUpload={importFile}
           onSubtitles={importSubtitles}
           onDemo={loadDemo}
+          onCaseStudy={() => void navigatePage("directors-cut")}
           onProjects={() => void navigatePage("projects")}
           onSettings={() => { setSettingsSection("processing"); void navigatePage("settings"); }}
           onFind={brief => void makeAutoEdit(brief, true)}
@@ -2682,7 +2698,7 @@ export default function App() {
         </div>
       </div>
       <GuidedTour
-        page={guided ? "projects" : page}
+        page={page === "guide" || page === "directors-cut" ? "projects" : page}
         showWelcome={!browserWorkspace}
         onNavigate={navigatePage}
         onReveal={(target) => {

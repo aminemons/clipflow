@@ -10,6 +10,7 @@ import { Aperture, Image, Maximize2, Pause, Play, X } from "lucide-react";
 import type { Clip, Project } from "./editorTypes";
 import { useDialogFocus } from "./useDialogFocus";
 import { captionAt, captionFont } from "./captionLayout";
+import { cutToSource } from "./clipTiming";
 
 const clamp = (n: number, a: number, b: number) => Math.min(b, Math.max(a, n));
 const fmt = (seconds: number) => {
@@ -192,8 +193,8 @@ export default function PreviewPlayer({
               onPlayState(false);
             }
             onTimeChange(
-              proofUrl
-                ? clamp((clip?.start || 0) + sourceTime * speed, 0, duration)
+              proofUrl && clip
+                ? clamp(cutToSource(clip, sourceTime * speed), 0, duration)
                 : sourceTime,
             );
           }}

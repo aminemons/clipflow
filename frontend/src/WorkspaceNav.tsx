@@ -4,6 +4,7 @@ import type {} from "./studio/assistant";
 import {
   Clapperboard,
   Download,
+  Film,
   Cloud,
   FolderOpen,
   HelpCircle,
@@ -29,8 +30,8 @@ export default function WorkspaceNav({
   onCompact,
   activeJobs,
 }: {
-  page: TourPage | "guide";
-  onNavigate: (page: TourPage | "guide") => void;
+  page: TourPage | "guide" | "directors-cut";
+  onNavigate: (page: TourPage | "guide" | "directors-cut") => void;
   onNew: () => void;
   onTour: () => void;
   hasProject: boolean;
@@ -70,7 +71,10 @@ export default function WorkspaceNav({
       <nav>
         {(
           [
-            ...(browserWorkspace ? [{ id: "guide", label: text("Make a clip","Dérushage"), icon: Scissors }] as const : []),
+            ...(browserWorkspace ? [
+              { id: "guide", label: text("Make a clip","Dérushage"), icon: Scissors },
+              { id: "directors-cut", label: text("Film & workflow","Film et montage"), icon: Film },
+            ] as const : []),
             { id: "projects", label: text("Projects","Projets"), icon: FolderOpen },
             { id: "editor", label: text("Editor","Montage"), icon: Clapperboard },
             { id: "exports", label: "Exports", icon: Download },
