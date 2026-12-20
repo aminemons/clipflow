@@ -2,6 +2,9 @@ import type { TranscriptSegment } from "./TranscriptPanel";
 import type { MotionGraphic } from "./editRecipes";
 import type { FilmTitle } from "./editPlan";
 
+export type CutawayAsset = { id: string; name: string; duration: number; bytes: number; url?: string };
+export type Cutaway = { asset: string; start: number; duration: number; offset: number };
+
 export type Clip = {
   id: string;
   generation_id?: string;
@@ -36,6 +39,7 @@ export type Clip = {
   caption_enabled?: boolean;
   motion_graphic?: MotionGraphic | null;
   film_finish?: { titles: FilmTitle[] } | null;
+  cutaways?: Cutaway[];
   playback_speed?: number;
   audio_volume?: number;
   audio_denoise?: boolean;
@@ -53,6 +57,7 @@ export type Clip = {
 };
 
 export type Project = {
+  cutaway_assets?: CutawayAsset[];
   generation_settings?: import("./ClipSetup").ClipSetupSettings;
   auto_edit?: import("./AutoEdit").EditBrief & { job_id: string; warning?: string };
   id: string;

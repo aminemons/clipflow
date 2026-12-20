@@ -21,10 +21,11 @@ WebView2 (the Edge runtime) is required by pywebview on Windows 10/11.
 
 Open Start Film Editor.cmd to use the on-device film workflow. Its local
 workspace stays on port 47967 so projects can reopen across launches.
-From Film & workflow, open the downloaded Before the board .clipflow project,
-then select Render preview or Export current. The project file includes the
-footage and subtitles. For your own footage, apply Film finish in the editor to
-set kept sections and section titles before exporting.
+From Studio, choose Windows guide for the end-to-end setup. Open Example to
+download the Before the board .clipflow project, then open it in Studio. Use
+Plan for local suggestions, manual ranges, or a plan from your ChatGPT account.
+Use Edit to adjust sections, titles, framing, captions, sound and B-roll. Render
+the cut in Review and download the finished video from Export.
 
 When started, the packaged Windows app registers the clipflow:// import link for
 the current Windows user. A YouTube import opened from Clipflow's website runs

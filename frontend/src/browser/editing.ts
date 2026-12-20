@@ -93,6 +93,7 @@ export function automaticClip(project: Project, range: { start: number; end: num
     caption_enabled: !brief.visible_captions && Boolean(project.transcript?.length), caption_style: brief.style === "social" ? "bold" : "clean",
     motion_graphic: brief.opening_text?.trim() ? { preset: "opening", text: brief.opening_text.trim() } : undefined,
     audio_fade: 0.12,
+    ...(brief.finish === "film" ? { film_finish: { titles: [] }, caption_y: 0.93, audio_fade: 0.15 } : {}),
   });
   if (brief.style !== "visual" && project.transcript?.length) {
     const base = renderProject(project, clip);

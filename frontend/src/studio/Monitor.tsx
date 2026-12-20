@@ -2,15 +2,19 @@ import { useEffect, useRef, useState } from "react";
 import { Film, Focus, Pause, Play, Scan, Volume2, VolumeX } from "lucide-react";
 import { canvasSize, loadStudioFonts, paint, videoFrame } from "./compositor";
 import { clamp, clipCues, clipPosition, elapsed, lengthOf, precise, type Project } from "./model";
+import { cutawayAt } from "../cutaways";
+import type { Cutaway } from "../editorTypes";
 
 export type Playback = { mode: "source" | "cut"; time: number; sequence: number; playUntil?: number };
 export type Playhead = { source: number; cut: number };
 
-export function Monitor({ project, url, playback, onSeek, onTime, guides, setGuides }: {
+export function Monitor({ project, url, playback, onSeek, onTime, guides, setGuides, cutaways }: {
   project: Project; url: string; playback: Playback; onSeek: (mode: Playback["mode"], time: number) => void;
   onTime: (time: Playhead) => void; guides: boolean; setGuides: (set: boolean) => void;
+  cutaways?: (Cutaway & { url: string })[];
 }) {
   const source = useRef<HTMLVideoElement>(null);
+  const overlay = useRef<HTMLVideoElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const frame = useRef(0);
   const spanIndex = useRef(0);
@@ -23,7 +27,9 @@ export function Monitor({ project, url, playback, onSeek, onTime, guides, setGui
   const [muted, setMuted] = useState(false);
   const [problem, setProblem] = useState("");
   const sourceMode = playback.mode === "source";
-  const cutLength = lengthOf(project.cut.spans);
+  const speed = project.cut.speed ?? 1;
+  const cutLength = lengthOf(project.cut.spans) / speed;
+  const ranges = project.cut.spans.map(span => `${span.start}:${span.end}`).join(";");
   const total = sourceMode ? project.duration : cutLength;
   const size = sourceMode ? { width: 640, height: Math.max(1, Math.round(640 * project.height / project.width)) } : canvasSize(project, 360);
 
@@ -31,17 +37,19 @@ export function Monitor({ project, url, playback, onSeek, onTime, guides, setGui
 
   useEffect(() => {
     const video = source.current;
+    const insertVideo = overlay.current;
     const surface = canvas.current;
     if (!video || !surface) return;
     const ctx = surface.getContext("2d", { alpha: false });
     if (!ctx) return;
     let active = true;
-    const cues = clipCues(project);
+    video.playbackRate = sourceMode ? 1 : speed;
+    const cues = clipCues(project).map(cue => ({ ...cue, start: cue.start / speed, end: cue.end / speed }));
     const draw = () => {
       if (!active || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) return;
       const span = project.cut.spans[spanIndex.current];
       const offset = project.cut.spans.slice(0, spanIndex.current).reduce((value, item) => value + item.end - item.start, 0);
-      const t = sourceMode ? video.currentTime : span ? clamp(offset + video.currentTime - span.start, 0, cutLength) : 0;
+      const t = sourceMode ? video.currentTime : span ? clamp((offset + video.currentTime - span.start) / speed, 0, cutLength) : 0;
       current.current = clamp(t, 0, total);
       if (!video.paused && auditionEnd.current !== undefined && t >= auditionEnd.current - 0.017) {
         auditionEnd.current = undefined;
@@ -63,11 +71,22 @@ export function Monitor({ project, url, playback, onSeek, onTime, guides, setGui
         void video.play().catch(() => setPlaying(false));
         return;
       }
-      const fade = !sourceMode && project.cut.fade ? clamp(Math.min(t / 0.10, (cutLength - t) / 0.16), 0, 1) : 1;
+      const fadeSeconds = project.cut.fadeSeconds || 0.15;
+      const fade = !sourceMode && project.cut.fade ? clamp(Math.min(t, cutLength - t) / fadeSeconds, 0, 1) : 1;
       const gain = sourceMode ? 1 : project.cut.volume / 100 * fade;
       if (previewAudio.current) previewAudio.current.gain.gain.value = gain;
       else video.volume = Math.min(1, gain);
-      paint(ctx, videoFrame(video), project, current.current, cues, guides, sourceMode, cutLength);
+      const insert = !sourceMode && cutaways ? cutawayAt(cutaways, current.current) : undefined;
+      let insertFrame;
+      if (insert && insertVideo) {
+        const target = insert.offset + current.current - insert.start;
+        if (insertVideo.src !== insert.url) insertVideo.src = insert.url;
+        if (insertVideo.readyState >= 1 && Math.abs(insertVideo.currentTime - target) > (video.paused ? 0.02 : 0.15)) insertVideo.currentTime = target;
+        if (video.paused && !insertVideo.paused) insertVideo.pause();
+        if (!video.paused && insertVideo.paused && insertVideo.readyState >= 2) void insertVideo.play().catch(() => undefined);
+        if (insertVideo.readyState >= 2 && !insertVideo.seeking) insertFrame = videoFrame(insertVideo);
+      } else insertVideo?.pause();
+      paint(ctx, videoFrame(video), project, current.current, cues, guides, sourceMode, cutLength, insertFrame);
       if (video.paused || Math.abs(published.current - current.current) >= 0.10) {
         published.current = current.current;
         setPosition(current.current);
@@ -86,14 +105,18 @@ export function Monitor({ project, url, playback, onSeek, onTime, guides, setGui
     const pause = () => { setPlaying(false); draw(); };
     const events = [["loadeddata", draw], ["seeked", draw], ["play", play], ["pause", pause], ["ended", pause]] as const;
     events.forEach(([event, handler]) => video.addEventListener(event, handler));
+    insertVideo?.addEventListener("loadeddata", draw);
+    insertVideo?.addEventListener("seeked", draw);
     if (video.paused) draw(); else frame.current = requestAnimationFrame(tick);
     void loadStudioFonts().then(draw);
     return () => {
       active = false;
       cancelAnimationFrame(frame.current);
       events.forEach(([event, handler]) => video.removeEventListener(event, handler));
+      insertVideo?.removeEventListener("loadeddata", draw);
+      insertVideo?.removeEventListener("seeked", draw);
     };
-  }, [project, onTime, url, guides, sourceMode, total, cutLength, size.height, size.width]);
+  }, [project, onTime, url, guides, sourceMode, total, cutLength, size.height, size.width, cutaways, speed]);
 
   useEffect(() => {
     const video = source.current;
@@ -102,7 +125,7 @@ export function Monitor({ project, url, playback, onSeek, onTime, guides, setGui
     video.pause();
     auditionEnd.current = playback.playUntil;
     const seek = () => {
-      const output = clipPosition(project.cut.spans, playback.time);
+      const output = clipPosition(project.cut.spans, playback.time * speed);
       spanIndex.current = output?.index ?? 0;
       const target = sourceMode ? playback.time : output?.sourceTime ?? 0;
       video.currentTime = clamp(target, 0, video.duration);
@@ -113,7 +136,7 @@ export function Monitor({ project, url, playback, onSeek, onTime, guides, setGui
     return () => video.removeEventListener("loadedmetadata", seek);
     // Project edits may restyle without being an explicit seek.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [playback, url, sourceMode]);
+  }, [playback, url, sourceMode, ranges, speed]);
 
   function toggle() {
     const video = source.current;
@@ -165,6 +188,7 @@ export function Monitor({ project, url, playback, onSeek, onTime, guides, setGui
         {!url && <div className="cf-no-preview"><Film size={22} /><span>Opening local footage…</span></div>}
       </div>
       <video ref={source} className="cf-video-source" src={url || undefined} preload="auto" muted={muted} playsInline onError={() => setProblem("The source video could not be played.")} />
+      {cutaways && <video ref={overlay} className="cf-video-source" preload="auto" muted playsInline />}
       {problem && <p role="alert" className="cf-monitor-error">{problem}</p>}
     </div>
     <div className="cf-transport">

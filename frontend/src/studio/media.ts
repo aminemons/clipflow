@@ -3,8 +3,13 @@ import {
   Input, Mp4OutputFormat, Output, WebMOutputFormat, AudioSampleSource, canEncodeAudio, canEncodeVideo,
   type InputAudioTrack,
 } from "mediabunny";
-import { canvasSize, loadStudioFonts, paint } from "./compositor";
+import { canvasSize, loadStudioFonts, paint, type Frame } from "./compositor";
 import { clamp, clipCues, lengthOf, type Project } from "./model";
+import type { Cutaway } from "../editorTypes";
+
+function canvasFrame(image: HTMLCanvasElement | OffscreenCanvas): Frame {
+  return { width: image.width, height: image.height, draw: (ctx, x, y, w, h) => ctx.drawImage(image, x, y, w, h) };
+}
 
 const inputFor = (source: Blob) => new Input({ formats: ALL_FORMATS, source: new BlobSource(source) });
 
@@ -129,9 +134,10 @@ async function encodeAudio(track: InputAudioTrack, source: AudioSampleSource, pr
 
 export async function renderClip(
   media: Blob, project: Project, quality: 180 | 360 | 720 | 1080, signal: AbortSignal,
-  onProgress: (progress: number) => void, preferred: "auto" | "webm",
+  onProgress: (progress: number) => void, preferred: "auto" | "webm", cutaways: (Cutaway & { media: Blob })[] = [],
 ) {
   const input = inputFor(media);
+  const inserts = cutaways.map(item => ({ ...item, input: inputFor(item.media) }));
   const internal = new AbortController();
   const cancel = () => internal.abort(signal.reason);
   signal.addEventListener("abort", cancel, { once: true });
@@ -168,6 +174,15 @@ export async function renderClip(
     const speed = project.cut.speed ?? 1;
     const cues = clipCues(project).map(cue => ({ ...cue, start: cue.start / speed, end: cue.end / speed }));
     const total = lengthOf(project.cut.spans) / speed;
+    const overlays = await Promise.all(inserts.map(async item => {
+      const track = await item.input.getPrimaryVideoTrack();
+      if (!track || !await track.canDecode()) throw new Error("A B-roll video could not be decoded. Try importing an H.264 MP4.");
+      const start = Math.ceil(item.start * fps - 1e-5);
+      const end = Math.ceil(Math.min(total, item.start + item.duration) * fps - 1e-5);
+      const timestamps = Array.from({ length: Math.max(0, end - start) }, (_, index) => Math.max(0, item.offset + (start + index) / fps - item.start));
+      const reader = new CanvasSink(track, { width: Math.min(1920, width), poolSize: 2 }).canvasesAtTimestamps(timestamps);
+      return { start, end, reader };
+    }));
     const sink = new CanvasSink(videoTrack, { width: Math.min(1920, project.width), poolSize: 2 });
     const videoWork = async () => {
       let offset = 0;
@@ -182,8 +197,9 @@ export async function renderClip(
           throwIfStopped(internal.signal);
           const time = frameIndex / fps;
           if (frame) {
-            const image = frame.canvas;
-            paint(ctx, { width: image.width, height: image.height, draw: (context, x, y, w, h) => context.drawImage(image, x, y, w, h) }, project, time, cues, false, false, total);
+            const overlay = overlays.find(item => item.start <= frameIndex && frameIndex < item.end);
+            const insertFrame = overlay ? (await overlay.reader.next()).value : null;
+            paint(ctx, canvasFrame(frame.canvas), project, time, cues, false, false, total, insertFrame ? canvasFrame(insertFrame.canvas) : undefined);
           } else if (frameIndex === 0) {
             ctx.fillStyle = "#171f19";
             ctx.fillRect(0, 0, width, height);
@@ -206,7 +222,7 @@ export async function renderClip(
       throw error;
     };
     const results = await Promise.allSettled([
-      videoWork().catch(stopWork),
+      videoWork().finally(() => Promise.allSettled(overlays.map(overlay => overlay.reader.return(undefined)))).catch(stopWork),
       exportAudio && audioSource ? encodeAudio(exportAudio, audioSource, project, internal.signal).catch(stopWork) : Promise.resolve(),
     ]);
     const failed = results.find(result => result.status === "rejected");
@@ -222,6 +238,7 @@ export async function renderClip(
   } finally {
     signal.removeEventListener("abort", cancel);
     input.dispose();
+    for (const insert of inserts) insert.input.dispose();
   }
 }
 

@@ -11,6 +11,7 @@ export type EditBrief = {
   count: 1 | 3;
   download_speech: boolean;
   visible_captions: boolean;
+  finish?: "film";
 };
 
 const recipes = [

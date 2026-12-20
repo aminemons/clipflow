@@ -6,11 +6,11 @@ Clipflow was built for a full-stack developer assessment. The core workflow uses
 
 ## Clipflow in the browser
 
-[Open Clipflow](https://clipflow-aminemons.vercel.app). Make a clip opens without an account and guides you through adding footage, picking a moment, styling the clip, watching the rendered result, and downloading it. Footage and edits are saved by that browser on the current device. Open Advanced editor on any project when you want the timeline and full controls. Use a recent Chromium browser for local video rendering.
+[Open Clipflow Studio](https://clipflow-aminemons.vercel.app). The main workspace keeps the source/cut monitor and timeline beside Source, Plan, Edit, Review and Export. Your browser saves footage and edits on the current device. Open Advanced editor for additional controls. Use a recent Chromium browser for local video rendering.
 
-Open [Film & workflow](https://clipflow-aminemons.vercel.app/browser.html?lang=en#/directors-cut) and download the *Before the board* project. Open the `.clipflow` file from that page or drop it into **Make a clip**. It contains footage, audio, subtitles, and three editable sections. Select **Render preview** or **Export current**. The film on the page is a Clipflow export from the same project.
+Open [Example](https://clipflow-aminemons.vercel.app/browser.html?lang=en#/directors-cut) and download the *Before the board* project. Open the `.clipflow` file from that page or drop it into Studio. It contains footage, audio, subtitles, and three editable sections. In **Review**, render the preview, then download it from **Export**. The example film is a Clipflow export from the same project.
 
-Use **Film finish** under **Graphics** in the advanced editor or in the guided styling step to edit kept sections, place titles, apply caption styling, and smooth audible joins. For your own footage, import SRT/VTT or add a transcript in the editor. You can build sections manually or paste an edit plan from your own ChatGPT or Claude account. The editor renders the result on your device. The demo uses two Higgsfield stills in the supplied source footage.
+Use **Plan** for local suggestions, manual ranges, or a cut plan from your own ChatGPT account. In **Edit**, adjust the sections, captions, framing and sound, and add an optional B-roll video without replacing the source audio. The editor renders the result on your device. See the [Windows setup guide](docs/daniel-windows.md) for an end-to-end walkthrough.
 
 The [film and project files](https://github.com/aminemons/clipflow/releases/tag/before-the-board-local) are GitHub release assets. Download the project before going offline. An installed or previously loaded browser workspace can open the file and render it offline in a recent Chromium browser.
 

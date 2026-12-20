@@ -46,8 +46,9 @@ import ProjectsPage, { type ProjectChanges } from "./ProjectsPage";
 import ExportsPage from "./ExportsPage";
 import SettingsPage from "./SettingsPage";
 import GuidedTour, { type TourPage } from "./GuidedTour";
-import GuidedEdit from "./GuidedEdit";
+import ProductionStudio from "./ProductionStudio";
 import DirectorsCut from "./DirectorsCut";
+import WindowsGuide from "./WindowsGuide";
 import FilmFinishPanel from "./FilmFinishPanel";
 import { clipFromEditPlan, type EditPlan } from "./editPlan";
 import { sourceToCut } from "./clipTiming";
@@ -107,13 +108,13 @@ const historyKey = (projectId: string) => `clipflow-edit-history-${projectId}`;
 const clipFingerprint = (items: Clip[]) =>
   items.map((clip) => `${clip.id}:${clip.revision || 0}`).join("|");
 
-type WorkspacePage = TourPage | "guide" | "directors-cut";
+type WorkspacePage = TourPage | "guide" | "directors-cut" | "windows-guide";
 const projectPages: WorkspacePage[] = ["editor", "guide"];
 
 function routePage(): WorkspacePage {
   const value = window.location.hash.split("/")[1];
   if (browserWorkspace && (!value || value === "guide")) return "guide";
-  if (browserWorkspace && value === "directors-cut") return value;
+  if (browserWorkspace && (value === "directors-cut" || value === "windows-guide")) return value;
   return ["projects", "editor", "exports", "publish", "settings"].includes(
     value,
   )
@@ -398,7 +399,7 @@ export default function App() {
             setTimelineZoom(1);
             setSidebar("clips");
             setUrl("");
-            const target = browserWorkspace && !readyToEdit ? "guide" : "editor";
+            const target = browserWorkspace ? "guide" : "editor";
             setFreshGuide(false);
             setPage(target);
             window.history.pushState(null, "", `#/${target}/${loaded.id}`);
@@ -1426,24 +1427,8 @@ export default function App() {
     setSelectedId(clip.id);
   }
 
-  async function addGuideRange(start: number, end: number, format: EditBrief["format"]) {
-    if (!project || isBusy || !(await flushQueuedSaves(true))) return false;
-    try {
-      const created = await api<Clip>(`/projects/${project.id}/clips`, {
-        method: "POST",
-        body: JSON.stringify({ ...DEFAULT_CLIP, title: `Clip ${clips.length + 1}`, start, end, aspect_ratio: format, selected: true }),
-      });
-      setClips(current => [...current, created]);
-      chooseGuideClip(created);
-      return true;
-    } catch (error) {
-      setError(error instanceof Error ? error.message : "Could not add this section.");
-      return false;
-    }
-  }
-
   async function createFromEditPlan(plan: EditPlan) {
-    if (!browserWorkspace || !project || isBusy) return;
+    if (!browserWorkspace || !project || isBusy) throw new Error("Open a source and wait for the current job to finish.");
     if (!(await flushQueuedSaves(true))) throw new Error("Save your open edits before creating a new draft.");
     const draft = await api<Clip>(`/projects/${project.id}/clips`, {
       method: "POST",
@@ -1453,8 +1438,41 @@ export default function App() {
     setClips(current => [...current, draft]);
     setAutoEditOpen(false);
     setInspector(plan.finish === "film" ? "graphics" : "clipping");
-    await workOnClip(draft);
-    await navigatePage("editor");
+    chooseGuideClip(draft);
+  }
+
+  async function addStudioBroll(clip: Clip, file: File, time: number) {
+    if (!project || isBusy) throw new Error("Wait for the current job to finish.");
+    const requestId = openRequestId.current;
+    setAnalysisSubmitting(true);
+    try {
+      if (!(await flushQueuedSaves(true))) throw new Error("Save your open edits before adding B-roll.");
+      const form = new FormData();
+      form.append("file", file);
+      form.append("time", String(time));
+      const updated = await api<Project>(`/projects/${project.id}/clips/${clip.id}/cutaways`, { method: "POST", body: form });
+      if (requestId !== openRequestId.current) return;
+      setProject(updated);
+      setClips(updated.clips);
+      proofJobId.current = "";
+      setProofUrl("");
+      setHistory(previous => [...previous.slice(-(HISTORY_LIMIT - 1)), clips]);
+      setFuture([]);
+    } finally { setAnalysisSubmitting(false); }
+  }
+
+  async function saveTranscriptSegments(segments: TranscriptSegment[], clipId?: string) {
+    if (!project || !(await flushQueuedSaves(guided))) throw new Error("Save your edits before updating the transcript.");
+    const saved = await api<Project>(`/projects/${project.id}/transcript`, {
+      method: "PUT", body: JSON.stringify({ segments, clip_id: clipId }),
+    });
+    setProject(saved);
+    setClips(saved.clips || []);
+    proofJobId.current = "";
+    setProofUrl("");
+    setHistory([]);
+    setFuture([]);
+    setNotice("Transcript saved");
   }
 
   async function openAdvanced(clip?: Clip) {
@@ -1496,9 +1514,10 @@ export default function App() {
         }
       />
       <div className="workspace-route">
-        {page === "directors-cut" && <DirectorsCut project={project} busy={isBusy || importSubmitting}
-          onImport={startNew} onOpenFilm={file => void importFile(file)} onCreate={createFromEditPlan} />}
-        {guided && <GuidedEdit
+        {page === "directors-cut" && <DirectorsCut busy={isBusy || importSubmitting}
+          onImport={startNew} onOpenFilm={file => void importFile(file)} />}
+        {page === "windows-guide" && <WindowsGuide onStudio={() => void navigatePage("guide")} />}
+        {guided && <ProductionStudio
           key={`${project?.id ?? "new"}:${guideReset}`}
           project={project}
           clips={clips}
@@ -1506,15 +1525,18 @@ export default function App() {
           fresh={freshGuide}
           busy={isBusy || importSubmitting || analysisSubmitting}
           job={job}
+          saveState={saveState}
           canTranscribe={health.transcription === true}
           onUpload={importFile}
           onSubtitles={importSubtitles}
           onDemo={loadDemo}
           onCaseStudy={() => void navigatePage("directors-cut")}
           onProjects={() => void navigatePage("projects")}
-          onSettings={() => { setSettingsSection("processing"); void navigatePage("settings"); }}
+          onGuide={() => void navigatePage("windows-guide")}
           onFind={brief => void makeAutoEdit(brief, true)}
-          onAddRange={addGuideRange}
+          onCreate={createFromEditPlan}
+          onBroll={addStudioBroll}
+          onSaveTranscript={saveTranscriptSegments}
           onSelect={chooseGuideClip}
           onChange={patchClip}
           onTranscribe={() => void transcribe()}
@@ -2637,29 +2659,7 @@ export default function App() {
                       }
                       busy={isBusy}
                       onSeek={(time) => seek(time, true)}
-                      onSave={async (segments) => {
-                        if (!project) return;
-                        if (!(await flushQueuedSaves())) return;
-                        const saved = await api<Project>(
-                          `/projects/${project.id}/transcript`,
-                          {
-                            method: "PUT",
-                            body: JSON.stringify({
-                              segments,
-                              clip_id: selected?.transcript
-                                ? selected.id
-                                : undefined,
-                            }),
-                          },
-                        );
-                        setProject(saved);
-                        setClips(saved.clips || []);
-                        proofJobId.current = "";
-                        setProofUrl("");
-                        setHistory([]);
-                        setFuture([]);
-                        setNotice("Transcript saved");
-                      }}
+                      onSave={segments => saveTranscriptSegments(segments, selected?.transcript ? selected.id : undefined)}
                       onCreateClip={async (start, end, title) => {
                         if (!project) return;
                         const created = await api<Clip>(
@@ -2707,7 +2707,7 @@ export default function App() {
         </div>
       </div>
       <GuidedTour
-        page={page === "guide" || page === "directors-cut" ? "projects" : page}
+        page={page === "guide" || page === "directors-cut" || page === "windows-guide" ? "projects" : page}
         showWelcome={!browserWorkspace}
         onNavigate={navigatePage}
         onReveal={(target) => {
