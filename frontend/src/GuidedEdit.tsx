@@ -5,6 +5,7 @@ import {
 } from "lucide-react";
 import type { EditBrief } from "./AutoEdit";
 import type { Clip, Job, Project } from "./editorTypes";
+import { sourceToCut } from "./clipTiming";
 import { motionGraphics, type MotionGraphic } from "./editRecipes";
 import "./GuidedEdit.css";
 
@@ -52,6 +53,7 @@ type Props = {
   onUpload: (file: File) => void;
   onSubtitles: (file: File) => void;
   onDemo: () => void;
+  onCaseStudy: () => void;
   onProjects: () => void;
   onSettings: () => void;
   onFind: (brief: EditBrief) => void;
@@ -70,10 +72,7 @@ const clock = (seconds: number) => {
   const whole = Math.max(0, Math.floor(seconds));
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
 };
-const lengthOf = (clip: Clip) => Math.max(1, Math.round((
-  clip.end - clip.start - (clip.pause_cuts ?? []).filter(gap => gap.start > clip.start && gap.end < clip.end)
-    .reduce((total, gap) => total + gap.end - gap.start, 0)
-) / (clip.playback_speed || 1)));
+const lengthOf = (clip: Clip) => Math.max(1, Math.round(sourceToCut(clip, clip.end) / (clip.playback_speed || 1)));
 const stepKey = (id: string) => `clipflow-guide-step-${id}`;
 
 function startingStep(project: Project | null, clip: Clip | undefined, fresh: boolean) {
@@ -194,6 +193,7 @@ export default function GuidedEdit(props: Props) {
             </button>
             <div className="guided-inline">
               <button className="secondary-action" disabled={busy} onClick={props.onDemo}><Film size={16} /> {text("Try a sample", "Tester sur un exemple")}</button>
+              <button className="secondary-action" onClick={props.onCaseStudy}><Play size={16} /> {text("Watch the film", "Voir le film")}</button>
               <button className="secondary-action" disabled={busy} onClick={props.onProjects}><FolderOpen size={16} /> {text("Saved projects", "Mes projets")}</button>
             </div>
             {!project && <p className="guide-local"><HardDrive size={14}/>{text("Local editing · Optional online services in Settings", "Montage local · Services en ligne facultatifs")}</p>}
