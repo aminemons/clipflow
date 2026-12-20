@@ -48,6 +48,7 @@ import SettingsPage from "./SettingsPage";
 import GuidedTour, { type TourPage } from "./GuidedTour";
 import GuidedEdit from "./GuidedEdit";
 import DirectorsCut from "./DirectorsCut";
+import FilmFinishPanel from "./FilmFinishPanel";
 import { clipFromEditPlan, type EditPlan } from "./editPlan";
 import { sourceToCut } from "./clipTiming";
 import CaptionPresets from "./CaptionPresets";
@@ -385,9 +386,11 @@ export default function App() {
             // A new source is a separate project; switch only after it is ready.
             openRequestId.current++;
             importJobId.current = "";
-            setInspector("clipping");
-            setShowSetup(true);
-            setAutoEditOpen(true);
+            const readyToEdit = browserWorkspace && nextClips.length > 0;
+            setInspector(readyToEdit && nextClips[0]?.film_finish ? "graphics" : "clipping");
+            setShowSetup(!readyToEdit);
+            setAutoEditOpen(!readyToEdit);
+            if (readyToEdit) setWorkspaceMode("edit");
             proofJobId.current = "";
             setProofUrl("");
             setPlaying(false);
@@ -395,7 +398,7 @@ export default function App() {
             setTimelineZoom(1);
             setSidebar("clips");
             setUrl("");
-            const target = browserWorkspace ? "guide" : "editor";
+            const target = browserWorkspace && !readyToEdit ? "guide" : "editor";
             setFreshGuide(false);
             setPage(target);
             window.history.pushState(null, "", `#/${target}/${loaded.id}`);
@@ -1444,11 +1447,12 @@ export default function App() {
     if (!(await flushQueuedSaves(true))) throw new Error("Save your open edits before creating a new draft.");
     const draft = await api<Clip>(`/projects/${project.id}/clips`, {
       method: "POST",
-      body: JSON.stringify({ ...DEFAULT_CLIP, ...clipFromEditPlan(plan), framing: "manual", selected: true }),
+      body: JSON.stringify({ ...DEFAULT_CLIP, ...clipFromEditPlan(plan), framing: "manual", selected: true,
+        ...(plan.finish === "film" ? { caption_y: 0.93, audio_fade: 0.15 } : {}), }),
     });
     setClips(current => [...current, draft]);
     setAutoEditOpen(false);
-    setInspector("clipping");
+    setInspector(plan.finish === "film" ? "graphics" : "clipping");
     await workOnClip(draft);
     await navigatePage("editor");
   }
@@ -1493,7 +1497,7 @@ export default function App() {
       />
       <div className="workspace-route">
         {page === "directors-cut" && <DirectorsCut project={project} busy={isBusy || importSubmitting}
-          onImport={startNew} onCreate={createFromEditPlan} />}
+          onImport={startNew} onOpenFilm={file => void importFile(file)} onCreate={createFromEditPlan} />}
         {guided && <GuidedEdit
           key={`${project?.id ?? "new"}:${guideReset}`}
           project={project}
@@ -2301,12 +2305,17 @@ export default function App() {
                           )}
                         </div>
                         <div hidden={inspector !== "graphics"}>
-                          <MotionGraphicPanel
+                          {browserWorkspace && <FilmFinishPanel
+                            key={JSON.stringify([selected.id, selected.start, selected.end, selected.pause_cuts, selected.film_finish])}
+                            clip={selected} duration={duration} disabled={isBusy}
+                            onApply={patch => patchClip(selected.id, patch)}
+                          />}
+                          {!selected.film_finish && <MotionGraphicPanel
                             key={JSON.stringify([selected.id, selected.motion_graphic])}
                             graphic={selected.motion_graphic}
                             onApply={(graphic) => patchClip(selected.id, { motion_graphic: graphic })}
                             onOpenPrompts={() => setSidebar("connections")}
-                          />
+                          />}
                         </div>
                       </>
                     )}

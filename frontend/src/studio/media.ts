@@ -76,6 +76,8 @@ async function encodeAudio(track: InputAudioTrack, source: AudioSampleSource, pr
   let filtered: Float32Array | undefined;
   let previous: Float32Array | undefined;
   for (const span of project.cut.spans) {
+    const cutStart = offset / speed;
+    const cutEnd = cutStart + (span.end - span.start) / speed;
     for await (const sample of sink.samples(span.start, span.end)) {
       try {
         throwIfStopped(signal);
@@ -92,7 +94,9 @@ async function encodeAudio(track: InputAudioTrack, source: AudioSampleSource, pr
         filtered ??= new Float32Array(channels);
         previous ??= new Float32Array(channels);
         for (let frame = 0; frame < frames; frame++) {
-          const gain = audioGain(project, timestamp + frame / sample.sampleRate, total);
+          const time = timestamp + frame / sample.sampleRate;
+          const joinFade = project.cut.filmFinish ? clamp(Math.min(time - cutStart, cutEnd - time) / 0.012, 0, 1) : 1;
+          const gain = audioGain(project, time, total) * joinFade;
           const position = frame * speed;
           const a = Math.min(Math.floor(position), to - from - 1);
           const b = Math.min(a + 1, to - from - 1);

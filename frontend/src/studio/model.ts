@@ -22,7 +22,10 @@ export const motions = [
   { id: "zoom", label: "Punch in", sample: "", detail: "Animated crop emphasis" },
 ] as const;
 export const captionStyles = ["Clean", "Bold", "Highlight", "Boxed", "Editorial"] as const;
-export type Graphic = { id: string; style: (typeof motions)[number]["id"]; text: string; start: number; duration: number };
+export type Graphic = {
+  id: string; text: string; start: number; duration: number;
+  style: (typeof motions)[number]["id"] | "film-title"; position?: "top" | "bottom";
+};
 export type Span = { id: string; start: number; end: number };
 export type Candidate = { id: string; title: string; reason: string; start: number; end: number; hook: string };
 export type Cut = {
@@ -32,6 +35,7 @@ export type Cut = {
   ratio?: "9:16" | "4:5" | "1:1" | "16:9";
   captionX?: number; captionY?: number; captionFont?: "outfit" | "anton" | "noto-arabic";
   speed?: number; fadeSeconds?: number; denoise?: boolean;
+  filmFinish?: boolean;
   keyframes?: { time: number; x: number; y: number; zoom: number }[];
 };
 export type Project = {

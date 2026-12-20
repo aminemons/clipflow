@@ -64,6 +64,7 @@ function textLines(ctx: Surface, text: string, max: number, limit: number) {
 
 const face = '"Outfit", "Noto Studio Arabic", "Segoe UI", sans-serif';
 const strong = '"Anton", "Noto Studio Arabic", "Segoe UI", sans-serif';
+const filmFace = '"Instrument Serif", "Noto Studio Arabic", Georgia, serif';
 
 function graphicText(ctx: Surface, text: string, x: number, y: number, max: number, size: number, color: string, weight = 700) {
   ctx.font = `${weight} ${size}px ${face}`;
@@ -82,7 +83,24 @@ function paintGraphic(ctx: Surface, graphic: Graphic, t: number, project: Projec
   const outro = clamp((graphic.duration - local) / 0.25, 0, 1);
   ctx.save();
   ctx.globalAlpha = Math.min(1, intro + 0.1) * outro;
-  if (graphic.style === "flash") {
+  if (graphic.style === "film-title") {
+    const top = graphic.position === "top";
+    const size = Math.min(u * (top ? 0.119 : 0.144), h * 0.19);
+    const x = w * 0.083;
+    const y = h * (top ? 0.15 : 0.64) + (1 - intro) * u * 0.035;
+    const shade = ctx.createLinearGradient(0, top ? 0 : h, 0, h * (top ? 0.45 : 0.44));
+    shade.addColorStop(0, "#101425ed");
+    shade.addColorStop(1, "#10142500");
+    ctx.fillStyle = shade;
+    ctx.fillRect(0, 0, w, h);
+    box(ctx, x, y - size * 0.19, u * 0.13 * intro, Math.max(2, u * 0.003), 1, "#f5c884");
+    ctx.font = `400 ${size}px ${filmFace}`;
+    ctx.textAlign = "left";
+    ctx.textBaseline = "top";
+    ctx.fillStyle = "#f9eed9";
+    const lines = graphic.text.split("\n").flatMap(line => textLines(ctx, line, w * 0.82, 2)).slice(0, 2);
+    lines.forEach((line, index) => ctx.fillText(line, x, y + size * index * 0.91));
+  } else if (graphic.style === "flash") {
     ctx.globalAlpha = Math.sin(Math.PI * clamp(local / Math.min(graphic.duration, 0.55), 0, 1)) * 0.86;
     ctx.fillStyle = "#fff";
     ctx.fillRect(0, 0, w, h);
@@ -140,16 +158,17 @@ function paintGraphic(ctx: Surface, graphic: Graphic, t: number, project: Projec
 
 function paintCaption(ctx: Surface, cue: SubtitleSegment, time: number, project: Project, w: number, h: number) {
   const { captionStyle: style, captionSize, accent } = project.cut;
+  const film = project.cut.filmFinish;
   const safe = destinationFor(project.destination);
   const u = Math.min(w, h);
-  const baseSize = u * (style === "Bold" ? 0.069 : 0.059) * captionSize / 100;
+  const baseSize = u * (film ? 0.052 : style === "Bold" ? 0.069 : 0.059) * captionSize / 100;
   const limit = w * (1 - safe.safeRight - 0.10);
   const font = project.cut.captionFont === "noto-arabic" ? '"Noto Sans Arabic", sans-serif'
     : project.cut.captionFont === "anton" || (!project.cut.captionFont && style === "Bold") ? strong : face;
   ctx.font = `${font === strong ? 400 : 700} ${baseSize}px ${font}`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  const text = style === "Bold" ? cue.text.toLocaleUpperCase() : cue.text;
+  const text = style === "Bold" && !film ? cue.text.toLocaleUpperCase() : cue.text;
   const words = text.trim().split(/\s+/);
   const allowance = Math.max(3, Math.floor(7 * 100 / captionSize));
   const pageCount = Math.ceil(words.length / allowance);
@@ -159,11 +178,13 @@ function paintCaption(ctx: Surface, cue: SubtitleSegment, time: number, project:
   const lineHeight = baseSize * 1.19;
   const x = w * (project.cut.captionX ?? (0.50 - (safe.safeRight - 0.08) / 2));
   const y = h * (project.cut.captionY ?? (1 - safe.safeBottom)) - (lines.length - 0.5) * lineHeight;
-  if (style === "Editorial") box(ctx, x - u * 0.035, y - baseSize * 0.78, u * 0.07, u * 0.009, 2, accent);
+  if (!film && style === "Editorial") box(ctx, x - u * 0.035, y - baseSize * 0.78, u * 0.07, u * 0.009, 2, accent);
   for (const [index, line] of lines.entries()) {
     const row = y + index * lineHeight;
     const textWidth = ctx.measureText(line).width;
-    if (style === "Boxed" || style === "Highlight") {
+    if (film) {
+      box(ctx, x - textWidth / 2 - u * 0.019, row - lineHeight * 0.44, textWidth + u * 0.038, lineHeight * 0.89, u * 0.011, "#101423eb");
+    } else if (style === "Boxed" || style === "Highlight") {
       box(ctx, x - textWidth / 2 - u * 0.023, row - lineHeight * 0.48, textWidth + u * 0.046, lineHeight * 0.96, u * 0.015, style === "Boxed" ? "#111713e8" : accent);
     } else {
       ctx.lineWidth = u * 0.012;
@@ -171,7 +192,7 @@ function paintCaption(ctx: Surface, cue: SubtitleSegment, time: number, project:
       ctx.lineJoin = "round";
       ctx.strokeText(line, x, row);
     }
-    ctx.fillStyle = style === "Highlight" ? "#10170b" : "#ffffff";
+    ctx.fillStyle = film ? "#f9eed9" : style === "Highlight" ? "#10170b" : "#ffffff";
     ctx.fillText(line, x, row);
   }
 }
@@ -214,6 +235,15 @@ export function paint(ctx: Surface, frame: Frame, project: Project, time: number
     ctx.filter = "none";
   }
   place(source ? fit : (cut.frame === "fill" ? fill : fit) * zoom * animatedZoom, source ? 0.5 : focus);
+  if (!source && cut.filmFinish) {
+    const shade = ctx.createLinearGradient(0, 0, 0, h);
+    shade.addColorStop(0, "#10142336");
+    shade.addColorStop(0.35, "#10142300");
+    shade.addColorStop(0.63, "#10142300");
+    shade.addColorStop(1, "#10142385");
+    ctx.fillStyle = shade;
+    ctx.fillRect(0, 0, w, h);
+  }
   for (const graphic of graphics) {
     if (graphic.style !== "zoom") paintGraphic(ctx, graphic, time, project, w, h, cutDuration);
   }
@@ -233,6 +263,6 @@ export function paint(ctx: Surface, frame: Frame, project: Project, time: number
 
 export async function loadStudioFonts() {
   if (typeof document !== "undefined") {
-    await Promise.allSettled(['700 24px "Outfit"', '24px "Anton"', '24px "Noto Studio Arabic"', '24px "Noto Sans Arabic"'].map(font => document.fonts.load(font)));
+    await Promise.allSettled(['700 24px "Outfit"', '24px "Anton"', '24px "Noto Studio Arabic"', '24px "Noto Sans Arabic"', '24px "Instrument Serif"'].map(font => document.fonts.load(font)));
   }
 }

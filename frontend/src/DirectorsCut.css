@@ -55,6 +55,10 @@
 .cut-transcript p { max-width: 52ch; line-height: 1.6; margin-bottom: 0; }
 .directors-cut summary { cursor: pointer; width: fit-content; }
 .cut-decisions, .cut-workflow { padding-block: 35px; }
+.cut-local-project { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 18px; margin-top: 22px; padding: 18px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+.cut-local-project h2 { margin-bottom: 8px; }
+.cut-local-project p { max-width: 66ch; margin: 0; font-size: 14px; color: var(--muted); line-height: 1.55; }
+.cut-local-project .cut-file-actions { flex-direction: column; align-items: flex-start; margin: 0; }
 .directors-cut h2 { color: var(--cut-ink); font: 400 clamp(1.9rem, 3.6vw, 2.8rem)/1.04 Georgia, serif; letter-spacing: -.05em; margin: 0 0 18px; }
 .cut-decisions ul { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; margin: 0; }
 .cut-decisions li { border-top: 1px solid var(--line); padding-top: 14px; }
@@ -89,5 +93,6 @@
   .cut-feature { grid-template-columns: minmax(0, 1fr); padding: 23px 18px; }
   .cut-feature h1 { font-size: clamp(3.15rem, 13vw, 5rem); }
   .cut-player { max-width: 245px; justify-self: start; }
+  .cut-local-project { grid-template-columns: minmax(0, 1fr); }
   .cut-decisions ul { grid-template-columns: minmax(0, 1fr); gap: 15px; }
 }

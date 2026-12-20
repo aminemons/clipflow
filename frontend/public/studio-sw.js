@@ -1,5 +1,5 @@
-const version = "clipflow-studio-v6";
-const shell = ["/browser.html", "/studio.webmanifest", "/studio/icon.svg", "/studio/icon-192.png", "/studio/icon-512.png", "/studio/sample.webp", "/studio/sample.mp4", "/fonts/Outfit.ttf", "/fonts/Anton.ttf", "/fonts/NotoSansArabic.ttf"];
+const version = "clipflow-studio-v7";
+const shell = ["/browser.html", "/studio.webmanifest", "/studio/icon.svg", "/studio/icon-192.png", "/studio/icon-512.png", "/studio/sample.webp", "/studio/sample.mp4", "/case-study/before-the-board.webp", "/fonts/Outfit.ttf", "/fonts/Anton.ttf", "/fonts/NotoSansArabic.ttf", "/fonts/InstrumentSerif-Regular.ttf"];
 self.addEventListener("install", event => {
   event.waitUntil((async () => {
     const cache = await caches.open(version);

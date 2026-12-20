@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import sys
+from types import SimpleNamespace
+
 import pytest
 
 from backend.speech_assets import BUNDLED_MODEL_FILES
@@ -124,6 +127,35 @@ def test_self_test_still_exits_after_health_check(monkeypatch, tmp_path):
     assert launcher.run(headless=True, port=43125) == 0
     assert _FakeThread.instances[0].join_calls == [{"timeout": 5}]
     assert _FakeThread.instances[0].server.should_exit is True
+
+
+def test_film_mode_uses_a_persistent_local_browser_origin(monkeypatch, tmp_path):
+    monkeypatch.setattr(launcher, "_configure_environment", lambda: (tmp_path / "data", tmp_path / "settings.env"))
+    monkeypatch.setattr(launcher, "_configure_logging", lambda _path: tmp_path / "desktop.log")
+    monkeypatch.setattr(launcher, "_assert_frozen_speech_assets", lambda: None)
+    monkeypatch.setattr(launcher, "_run_server", lambda *_args: None)
+    monkeypatch.setattr(launcher.threading, "Thread", _FakeThread)
+    monkeypatch.setattr(launcher, "_wait_for_health", lambda *_args, **_kwargs: {"status": "ok"})
+    opened = []
+    started = []
+
+    class Event:
+        def __iadd__(self, _handler):
+            return self
+
+    def create_window(_title, url, **_options):
+        opened.append(url)
+        return SimpleNamespace(events=SimpleNamespace(closed=Event()))
+
+    monkeypatch.setattr(launcher, "_browser_fallback", lambda *_args: pytest.fail("film window should start"))
+    monkeypatch.setitem(sys.modules, "webview", SimpleNamespace(
+        create_window=create_window, start=lambda **options: started.append(options),
+    ))
+
+    assert launcher.run(film=True) == 0
+    assert opened == [f"http://127.0.0.1:{launcher.FILM_PORT}/browser.html"]
+    assert started[0]["private_mode"] is False
+    assert started[0]["storage_path"] == str(tmp_path / "film-browser")
 
 
 def test_serve_mode_remains_attached_until_api_thread_stops(monkeypatch, tmp_path):

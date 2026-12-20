@@ -196,14 +196,20 @@ async function queue(project: string | undefined, operation: string, kind: strin
 async function importSource(type: "upload" | "demo", file?: File) {
   if (file && file.size > 500_000_000) return fail("Choose a source under 500 MB.");
   return queue(undefined, type, type + "_job", undefined, async context => {
-    const video = file ? file : await fetch("/studio/sample.mp4", { signal: context.signal }).then(async response => {
+    const film = file?.name.toLowerCase().endsWith(".clipflow") ? await (await import("./filmProject")).openFilmProject(file) : undefined;
+    const video: File = await (film?.source ?? file ?? fetch("/studio/sample.mp4", { signal: context.signal }).then(async response => {
       if (!response.ok) throw new Error("The demo video could not be loaded.");
       return new File([await response.blob()], "Above the cloudline.mp4", { type: "video/mp4" });
-    });
-    const info = await (await import("../studio/media")).probe(video);
+    }));
+    const info = film?.info ?? await (await import("../studio/media")).probe(video);
     context.signal.throwIfAborted();
     const project: BrowserProject = { id: context.id, title: video.name.replace(/\.[^.]+$/, ""), sourceName: video.name,
       sourceBytes: video.size, created_at: now(), updated_at: now(), fps: 30, ...info, clips: [] };
+    if (film) {
+      project.title = film.plan.title;
+      project.transcript = film.transcript;
+      project.clips = [clipDraft(project, { ...film.clip, selected: true, caption_y: 0.93, audio_fade: 0.15 })];
+    }
     let thumbnail;
     if (type === "demo") {
       const { sampleTranscript } = await import("../studio/model");
