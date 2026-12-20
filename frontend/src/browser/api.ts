@@ -9,6 +9,9 @@ import type { SubtitleSegment } from "../subtitleImport";
 import { list, put, read, remove, revise, transaction } from "./database";
 import { automaticClip, clipDraft, configuredClip, intersectTranscript, moments, renderedCaptions, renderProject } from "./editing";
 import { adobePackage, zipFiles } from "./zip";
+import { checkCutaways, nextCutawaySlot, normalizeCutaways } from "../cutaways";
+import { sourceToCut } from "../clipTiming";
+import type { CutawayAsset } from "../editorTypes";
 
 type BrowserProject = Project & {
   sourceName: string;
@@ -23,6 +26,8 @@ const owner = makeId();
 const activeJobs = new Map<string, AbortController>();
 const objectURLs = new Map<string, string>();
 const now = () => new Date().toISOString();
+const cutawayKey = (project: string, asset: string) => `${project}:cutaway:${asset}`;
+const cutLength = (clip: Clip) => sourceToCut(clip, clip.end) / (clip.playback_speed || 1);
 const browserHelp = "Open the full desktop app or the cloud workspace for this option.";
 const fail = (detail: string, status = 400) => { throw new ApiError(detail, status); };
 const notAvailable = (feature: string) => fail(`${feature} needs the full processing workspace. ${browserHelp}`, 409);
@@ -83,7 +88,12 @@ async function publicProject(value: BrowserProject): Promise<Project> {
     const proof = clip.auto_proof?.revision === (clip.revision ?? 1) ? await artifactURL(clip.auto_proof.job_id + ":" + clip.id) : undefined;
     return { ...clip, download_url: saved ? objectURL(saved.id, saved.data) : undefined, download_name: saved?.name, browser_proof_url: proof };
   }));
-  return { ...value, source_url: source ? objectURL(value.id, source) : undefined,
+  const cutaway_assets = await Promise.all((value.cutaway_assets ?? []).map(async asset => {
+    const key = cutawayKey(value.id, asset.id);
+    const media = await read<Blob>("sources", key);
+    return { ...asset, url: media ? objectURL(key, media) : undefined };
+  }));
+  return { ...value, cutaway_assets, source_url: source ? objectURL(value.id, source) : undefined,
     thumbnail_url: thumbnail ? objectURL(value.id + ":thumbnail", thumbnail) : undefined,
     clips, can_restore_clips: !!value.trash?.length };
 }
@@ -113,6 +123,36 @@ async function saveProject(project: BrowserProject, source: Blob, thumbnail?: Bl
     if (thumbnail) bytes.put(thumbnail, project.id + ":thumbnail");
     return tx.objectStore("projects").put(project, project.id);
   });
+}
+
+async function addCutaway(projectId: string, clipId: string, file: File, time: number, signal?: AbortSignal) {
+  if (file.size > 500_000_000) return fail("Choose a B-roll video under 500 MB.");
+  const info = await (await import("../studio/media")).probe(file);
+  const asset: CutawayAsset = { id: makeId(), name: file.name, bytes: file.size, duration: info.duration };
+  signal?.throwIfAborted();
+  await transaction(["projects", "sources"], "readwrite", tx => {
+    const projects = tx.objectStore("projects");
+    const request = projects.get(projectId);
+    request.onsuccess = () => {
+      const project = request.result as BrowserProject | undefined;
+      const clip = project?.clips.find(value => value.id === clipId);
+      if (!project || !clip) return;
+      const total = cutLength(clip);
+      const items = normalizeCutaways(clip.cutaways ?? [], total);
+      const spot = nextCutawaySlot(items, time, total, asset.duration) ?? nextCutawaySlot(items, 0, total, asset.duration);
+      if (!spot) return;
+      project.cutaway_assets = [...(project.cutaway_assets ?? []), asset];
+      clip.cutaways = checkCutaways([...items, { asset: asset.id, ...spot, offset: 0 }], project.cutaway_assets, total);
+      Object.assign(clip, { revision: (clip.revision ?? 1) + 1, auto_proof: undefined, download_url: undefined, status: "draft" });
+      project.updated_at = now();
+      tx.objectStore("sources").put(file, cutawayKey(projectId, asset.id));
+      projects.put(project, project.id);
+    };
+    return request;
+  });
+  const project = await getProject(projectId);
+  if (!project.cutaway_assets?.some(value => value.id === asset.id)) return fail("Select a cut with room for another B-roll insert.");
+  return publicProject(project);
 }
 
 async function editProject<R>(id: string, edit: (project: BrowserProject) => R) {
@@ -238,11 +278,16 @@ async function render(project: BrowserProject, clip: Clip, type: "proof" | "expo
     }
   }
   const quality = ([180, 360, 720, 1080].includes(clip.resolution) ? clip.resolution : 720) as 180 | 360 | 720 | 1080;
+  const cutaways = await Promise.all(normalizeCutaways(clip.cutaways ?? [], cutLength(clip)).map(async item => {
+    const media = await read<Blob>("sources", cutawayKey(project.id, item.asset));
+    if (!media) throw new Error("A B-roll source is missing. Remove its insert or add the file again.");
+    return { ...item, media };
+  }));
   await context.report(`Rendering ${clip.title}`, Math.round(index / count * 100));
   const result = await renderClip(source, profile, quality, context.signal, progress => {
     // Keep reports outside the encoding dependency graph.
     void context.report(`Rendering ${clip.title}`, Math.min(99, Math.round((index + progress) / count * 100))).catch(() => undefined);
-  }, "auto");
+  }, "auto", cutaways);
   const artifact: Artifact = {
     id: context.id + ":" + clip.id, clip: clip.id, project: project.id, kind: type, data: result.data, name: `${filename(clip.title)}.${result.extension}`,
   };
@@ -379,7 +424,7 @@ const noPublishing = {
 async function routes(path: string, init?: RequestInit): Promise<unknown> {
   init?.signal?.throwIfAborted();
   const [base, query] = path.split("?");
-  const [resource, id, action, item] = base.split("/").slice(1);
+  const [resource, id, action, item, detail] = base.split("/").slice(1);
   const method = init?.method ?? "GET";
   const body = init?.body instanceof FormData ? init.body : typeof init?.body === "string" ? JSON.parse(init.body) : {};
 
@@ -395,7 +440,7 @@ async function routes(path: string, init?: RequestInit): Promise<unknown> {
   }
   if (base === "/storage") {
     const [records, artifacts, estimate] = await Promise.all([list<BrowserProject>("projects"), list<Artifact>("artifacts"), navigator.storage.estimate()]);
-    const source = records.reduce((sum, value) => sum + value.sourceBytes, 0);
+    const source = records.reduce((sum, value) => sum + value.sourceBytes + (value.cutaway_assets ?? []).reduce((bytes, asset) => bytes + asset.bytes, 0), 0);
     const renders = artifacts.reduce((sum, value) => sum + value.data.size, 0);
     return { used: { source_bytes: source, export_bytes: renders, media_bytes: 0, model_bytes: 0, total_bytes: source + renders }, free_bytes: Math.max(0, (estimate.quota ?? 0) - (estimate.usage ?? 0)), cached_at: now() };
   }
@@ -431,12 +476,22 @@ async function routes(path: string, init?: RequestInit): Promise<unknown> {
     if (method === "DELETE") {
       if ((await list<BrowserJob>("jobs")).some(row => row.project_id === id && activeJobs.has(row.id))) return fail("Wait for this project’s current job before removing it.", 409);
       await clean(id, false);
-      await transaction(["projects", "sources"], "readwrite", tx => {
-        tx.objectStore("sources").delete(id);
-        tx.objectStore("sources").delete(id + ":thumbnail");
-        return tx.objectStore("projects").delete(id);
+      const removed = await transaction<BrowserProject | undefined>(["projects", "sources"], "readwrite", tx => {
+        const projects = tx.objectStore("projects");
+        const sources = tx.objectStore("sources");
+        const request = projects.get(id);
+        request.onsuccess = () => {
+          const project = request.result as BrowserProject | undefined;
+          sources.delete(id);
+          sources.delete(id + ":thumbnail");
+          for (const asset of project?.cutaway_assets ?? []) sources.delete(cutawayKey(id, asset.id));
+          projects.delete(id);
+        };
+        return request;
       });
       revoke(id);
+      revoke(id + ":thumbnail");
+      for (const asset of removed?.cutaway_assets ?? []) revoke(cutawayKey(id, asset.id));
       revoke(id + ":thumbnail");
       return;
     }
@@ -482,6 +537,13 @@ async function routes(path: string, init?: RequestInit): Promise<unknown> {
   if (action === "publish") return notAvailable("Direct publishing");
   if (action !== "clips") return fail("This project operation is unavailable.", 404);
 
+  if (item && detail === "cutaways" && method === "POST") {
+    const file = body instanceof FormData ? body.get("file") : null;
+    const time = body instanceof FormData ? Number(body.get("time")) : 0;
+    if (!(file instanceof File) || !Number.isFinite(time)) return fail("Choose a B-roll video and a valid edit position.");
+    return addCutaway(id, item, file, time, init?.signal ?? undefined);
+  }
+
   if (item === "bulk") {
     await editProject(id, value => {
       if (body.action === "restore") {
@@ -521,8 +583,9 @@ async function routes(path: string, init?: RequestInit): Promise<unknown> {
     const clip = findClip(current, item);
     const mediaEdit = Object.keys(body).some(key => !["selected", "reviewed", "suggestion_status", "id", "revision", "download_url", "auto_proof", "browser_proof_url"].includes(key));
     const validated = mediaEdit ? clipDraft(current, { ...clip, ...body }) : clip;
+    const cutaways = "cutaways" in body ? checkCutaways(body.cutaways, current.cutaway_assets ?? [], cutLength(validated)) : clip.cutaways;
     Object.assign(clip, {
-      ...body, id: item, start: validated.start, end: validated.end, revision: (clip.revision || 1) + Number(mediaEdit),
+      ...body, cutaways, id: item, start: validated.start, end: validated.end, revision: (clip.revision || 1) + Number(mediaEdit),
       download_url: mediaEdit ? undefined : clip.download_url, auto_proof: mediaEdit ? undefined : clip.auto_proof, status: mediaEdit ? "draft" : clip.status,
     });
     return { ...clip, download_url: undefined };

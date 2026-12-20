@@ -24,10 +24,11 @@ function readRows(clip: Clip): Row[] {
   });
 }
 
-export default function FilmFinishPanel({ clip, duration, disabled, onApply }: {
+export default function FilmFinishPanel({ clip, duration, disabled, onApply, expanded }: {
   clip: Clip;
   duration: number;
   disabled: boolean;
+  expanded?: boolean;
   onApply: (patch: Partial<Clip>) => void;
 }) {
   const [rows, setRows] = useState(() => readRows(clip));
@@ -60,7 +61,7 @@ export default function FilmFinishPanel({ clip, duration, disabled, onApply }: {
     }
   }
 
-  return <details className="film-finish" open={Boolean(clip.film_finish) || undefined}>
+  return <details className="film-finish" open={expanded || Boolean(clip.film_finish) || undefined}>
     <summary>{text("Film finish", "Finition film")}</summary>
     <p>{text("Keep the sections you want, add a title per shot, and render to check the captions and cuts.", "Gardez les sections utiles, ajoutez un titre par plan et générez un aperçu pour vérifier les coupes et les sous-titres.")}</p>
     {rows.map((row, index) => <fieldset className="film-finish-row" key={index} disabled={disabled}>

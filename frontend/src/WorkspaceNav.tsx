@@ -30,8 +30,8 @@ export default function WorkspaceNav({
   onCompact,
   activeJobs,
 }: {
-  page: TourPage | "guide" | "directors-cut";
-  onNavigate: (page: TourPage | "guide" | "directors-cut") => void;
+  page: TourPage | "guide" | "directors-cut" | "windows-guide";
+  onNavigate: (page: TourPage | "guide" | "directors-cut" | "windows-guide") => void;
   onNew: () => void;
   onTour: () => void;
   hasProject: boolean;
@@ -72,13 +72,13 @@ export default function WorkspaceNav({
         {(
           [
             ...(browserWorkspace ? [
-              { id: "guide", label: text("Make a clip","Dérushage"), icon: Scissors },
-              { id: "directors-cut", label: text("Film & workflow","Film et montage"), icon: Film },
+              { id: "guide", label: "Studio", icon: Scissors },
+              { id: "directors-cut", label: text("Example","Exemple"), icon: Film },
             ] as const : []),
             { id: "projects", label: text("Projects","Projets"), icon: FolderOpen },
-            { id: "editor", label: text("Editor","Montage"), icon: Clapperboard },
+            { id: "editor", label: browserWorkspace ? text("Advanced", "Avancé") : text("Editor","Montage"), icon: Clapperboard },
             { id: "exports", label: "Exports", icon: Download },
-            { id: "publish", label: text("Publish","Publier"), icon: Send },
+            ...(!browserWorkspace ? [{ id: "publish", label: text("Publish","Publier"), icon: Send }] as const : []),
             { id: "settings", label: text("Settings","Réglages"), icon: Settings2 },
           ] as const
         ).map(({ id, label, icon: Icon }) => (
@@ -101,7 +101,7 @@ export default function WorkspaceNav({
       {hasProject && (
         <div className="nav-current">
           <span>{text("Open project","Projet ouvert")}</span>
-          <button onClick={() => onNavigate("editor")} title={projectTitle}>
+          <button onClick={() => onNavigate(browserWorkspace ? "guide" : "editor")} title={projectTitle}>
             {projectTitle}
           </button>
         </div>
@@ -127,9 +127,9 @@ export default function WorkspaceNav({
           <Film size={18} />
           <span>Local film editor</span>
         </button>}
-        <button onClick={onTour} title="Take a guided tour">
+        <button onClick={browserWorkspace ? () => onNavigate("windows-guide") : onTour} title={browserWorkspace ? "Windows setup guide" : "Take a guided tour"}>
           <HelpCircle size={18} />
-          <span>{text("Take a tour","Visite (EN)")}</span>
+          <span>{browserWorkspace ? text("Windows guide","Guide Windows") : text("Take a tour","Visite (EN)")}</span>
         </button>
         <button
           onClick={onCompact}

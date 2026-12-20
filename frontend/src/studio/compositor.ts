@@ -197,7 +197,7 @@ function paintCaption(ctx: Surface, cue: SubtitleSegment, time: number, project:
   }
 }
 
-export function paint(ctx: Surface, frame: Frame, project: Project, time: number, cues: SubtitleSegment[], guides = false, source = false, cutDuration = lengthOf(project.cut.spans)) {
+export function paint(ctx: Surface, frame: Frame, project: Project, time: number, cues: SubtitleSegment[], guides = false, source = false, cutDuration = lengthOf(project.cut.spans), cutaway?: Frame) {
   const { width: w, height: h } = ctx.canvas;
   const cut = project.cut;
   const graphics = source ? [] : cut.graphics.filter(item => time >= item.start && time < item.start + item.duration);
@@ -235,6 +235,12 @@ export function paint(ctx: Surface, frame: Frame, project: Project, time: number
     ctx.filter = "none";
   }
   place(source ? fit : (cut.frame === "fill" ? fill : fit) * zoom * animatedZoom, source ? 0.5 : focus);
+  if (!source && cutaway) {
+    const scale = Math.max(w / cutaway.width, h / cutaway.height);
+    const width = cutaway.width * scale;
+    const height = cutaway.height * scale;
+    cutaway.draw(ctx, (w - width) / 2, (h - height) / 2, width, height);
+  }
   if (!source && cut.filmFinish) {
     const shade = ctx.createLinearGradient(0, 0, 0, h);
     shade.addColorStop(0, "#10142336");

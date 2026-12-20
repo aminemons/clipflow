@@ -2,6 +2,19 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { clipCues, clipPosition, localCandidates, tightenPauses, trimSpan } from "../src/studio/model.ts";
 import { clipSourceRanges, cutToSource, sourceToCut } from "../src/clipTiming.ts";
+import { checkCutaways, cutawayAt, nextCutawaySlot, normalizeCutaways } from "../src/cutaways.ts";
+
+test("B-roll placement respects the cut, source bounds, and other inserts", () => {
+  const assets = [{ id: "a", name: "sample.mp4", duration: 3, bytes: 64 }];
+  const first = { asset: "a", start: 4, duration: 2, offset: 0.5 };
+  assert.deepEqual(nextCutawaySlot([first], 5, 10, 2), { start: 6, duration: 2 });
+  assert.deepEqual(checkCutaways([first], assets, 10), [first]);
+  assert.throws(() => checkCutaways([first, { ...first, start: 5 }], assets, 10), /overlap/);
+  assert.throws(() => checkCutaways([{ ...first, offset: 1.5 }], assets, 10), /fit/);
+  assert.throws(() => checkCutaways([{ ...first, start: 9 }], assets, 10), /fit/);
+  assert.equal(cutawayAt([first], 6), undefined);
+  assert.deepEqual(normalizeCutaways([first], 5.5), [{ ...first, duration: 1.5 }]);
+});
 
 test("rendered playback skips omitted source ranges in both directions", () => {
   const clip = { start: 0, end: 25, pause_cuts: [{ start: 5, end: 8 }, { start: 15, end: 19 }] };
